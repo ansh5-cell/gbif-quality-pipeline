@@ -1,0 +1,5 @@
+# Stage 1 needs only these. We'll add duckdb, pandera and streamlit in later stages.
+requests>=2.32
+pandas>=2.2
+PyYAML>=6.0
+pytest>=8.0
