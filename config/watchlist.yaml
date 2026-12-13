@@ -6,7 +6,6 @@
 
 settings:
   start_year: 2020        # first run only pulls records from this year onward
-  max_records_per_species: 5000   # keeps runs fast; some species have tens of thousands
 
 species:
   - common_name: Snow leopard

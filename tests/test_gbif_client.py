@@ -5,6 +5,8 @@ requests.get) with fake versions so the tests are fast and always give
 the same answer, even if GBIF is down.
 """
 
+import json
+
 import pytest
 import requests
 
@@ -18,6 +20,13 @@ class FakeResponse:
 
     def json(self):
         return self.body
+
+    def iter_content(self, chunk_size):
+        # Hand back the body in one chunk, the way a fast server would.
+        yield json.dumps(self.body).encode()
+
+    def close(self):
+        pass
 
     def raise_for_status(self):
         raise requests.exceptions.HTTPError(f"HTTP {self.status_code}")
@@ -93,7 +102,7 @@ def test_get_json_retries_then_succeeds(monkeypatch):
     # First call: server busy (503). Second call: success.
     responses = [FakeResponse(503), FakeResponse(200, {"ok": True})]
     monkeypatch.setattr(gbif_client.requests, "get",
-                        lambda url, params, timeout: responses.pop(0))
+                        lambda url, params, timeout, stream: responses.pop(0))
 
     assert gbif_client.get_json("https://example.org", {}) == {"ok": True}
 
@@ -101,7 +110,7 @@ def test_get_json_retries_then_succeeds(monkeypatch):
 def test_get_json_does_not_retry_bad_request(monkeypatch):
     calls = []
 
-    def fake_get(url, params, timeout):
+    def fake_get(url, params, timeout, stream):
         calls.append(1)
         return FakeResponse(400)
 
@@ -114,7 +123,85 @@ def test_get_json_does_not_retry_bad_request(monkeypatch):
 
 def test_get_json_gives_up_after_max_retries(monkeypatch):
     monkeypatch.setattr(gbif_client.requests, "get",
-                        lambda url, params, timeout: FakeResponse(503))
+                        lambda url, params, timeout, stream: FakeResponse(503))
 
     with pytest.raises(RuntimeError):
         gbif_client.get_json("https://example.org", {})
+
+
+def make_fast_clock():
+    """A fake clock: every time the code looks at it, 50 seconds have passed."""
+    clock = {"now": 0}
+
+    def fake_monotonic():
+        clock["now"] += 50
+        return clock["now"]
+
+    return fake_monotonic
+
+
+class DrippingResponse(FakeResponse):
+    """A server that keeps sending tiny chunks and never finishes."""
+
+    def iter_content(self, chunk_size):
+        while True:
+            yield b" "
+
+
+def test_get_json_gives_up_on_a_download_that_never_ends(monkeypatch):
+    monkeypatch.setattr(gbif_client.time, "monotonic", make_fast_clock())
+    monkeypatch.setattr(gbif_client.requests, "get",
+                        lambda url, params, timeout, stream: DrippingResponse(200))
+
+    # Each try is cut off, so after MAX_RETRIES tries we give up cleanly
+    # instead of hanging forever.
+    with pytest.raises(RuntimeError):
+        gbif_client.get_json("https://example.org", {})
+
+
+def test_slow_first_try_is_retried(monkeypatch):
+    monkeypatch.setattr(gbif_client.time, "monotonic", make_fast_clock())
+    responses = [DrippingResponse(200), FakeResponse(200, {"ok": True})]
+    monkeypatch.setattr(gbif_client.requests, "get",
+                        lambda url, params, timeout, stream: responses.pop(0))
+
+    assert gbif_client.get_json("https://example.org", {}) == {"ok": True}
+
+
+def test_big_species_is_split_by_year(monkeypatch):
+    # Pretend: 12,000 records across 2020-2026, but only 2,000 in each year.
+    monkeypatch.setattr(gbif_client.time, "localtime",
+                        lambda: type("T", (), {"tm_year": 2025})())
+    searches = []
+
+    def fake_get_json(url, params):
+        searches.append((params["year"], params["offset"]))
+        if params["year"] == "2020,2025":
+            return {"count": 12000, "endOfRecords": False, "results": [{"key": 0}] * 300}
+        year = params["year"]
+        size = min(300, 2000 - params["offset"])
+        return {"count": 2000, "endOfRecords": params["offset"] + size >= 2000,
+                "results": [{"key": year * 10000 + params["offset"] + i} for i in range(size)]}
+
+    monkeypatch.setattr(gbif_client, "get_json", fake_get_json)
+
+    records, total = gbif_client.fetch_occurrences(1, start_year=2020)
+
+    assert total == 12000
+    assert len(records) == 6 * 2000                       # every year, nothing missing
+    assert len({r["key"] for r in records}) == 12000      # and no duplicates
+    assert max(offset for _, offset in searches) < gbif_client.DEEP_PAGING_LIMIT
+
+
+def test_huge_year_is_split_by_month(monkeypatch):
+    def fake_get_json(url, params):
+        if "month" not in params:
+            return {"count": 24000, "endOfRecords": False, "results": []}
+        return {"count": 100, "endOfRecords": True,
+                "results": [{"key": params["month"] * 1000 + i} for i in range(100)]}
+
+    monkeypatch.setattr(gbif_client, "get_json", fake_get_json)
+
+    records = gbif_client.fetch_slice({"taxonKey": 1, "year": 2024}, max_records=None)
+
+    assert len(records) == 12 * 100

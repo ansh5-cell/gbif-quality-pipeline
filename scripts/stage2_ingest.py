@@ -26,7 +26,7 @@ def parse_args():
     parser.add_argument("species", nargs="*",
                         help="scientific names to pull (default: the whole watchlist)")
     parser.add_argument("--max-records", type=int, default=None,
-                        help="cap per species (default: max_records_per_species in watchlist.yaml)")
+                        help="optional cap per species, for quick test runs (default: no cap, pull everything)")
     return parser.parse_args()
 
 
@@ -35,7 +35,7 @@ def main():
     config = load_watchlist()
     settings = config["settings"]
     start_year = settings["start_year"]
-    max_records = args.max_records or settings.get("max_records_per_species")
+    max_records = args.max_records   # None means "no cap"
     names = args.species or [s["scientific_name"] for s in config["species"]]
 
     started_at = raw_store.utc_now()
@@ -44,7 +44,7 @@ def main():
     warehouse.start_run(con, run_id, started_at)
 
     print(f"Run {run_id}: {len(names)} species, records from {start_year} onward, "
-          f"cap {max_records or 'none'} per species\n")
+          f"cap per species: {max_records or 'none'}\n")
 
     loaded_species = 0
     loaded_records = 0
