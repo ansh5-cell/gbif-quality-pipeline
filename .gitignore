@@ -224,3 +224,6 @@ __marimo__/
 
 # Project-specific
 .venv/
+
+# Pipeline output (raw JSON + DuckDB file). Rebuilt by running the pipeline.
+data/

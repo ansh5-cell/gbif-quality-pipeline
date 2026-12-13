@@ -11,12 +11,13 @@ source .venv/bin/activate         # turn it on (your prompt shows "(.venv)")
 pip install -r requirements.txt   # install the libraries
 pytest                            # run the tests
 python scripts/stage1_explore.py  # Stage 1: pull snow leopard data and profile it
+python scripts/stage2_ingest.py   # Stage 2: pull every watchlist species into data/warehouse.duckdb
 ```
 
 ## Project status
 
 - [x] Stage 1: pull one species from GBIF and profile messy fields ([findings](docs/stage1_findings.md))
-- [ ] Stage 2: raw JSON + DuckDB raw table
+- [x] Stage 2: raw JSON + DuckDB raw table ([notes](docs/stage2_raw_storage.md))
 - [ ] Stage 3: validation rules
 - [ ] Stage 4: quarantine split + per-run report
 - [ ] Stage 5: schema drift + freshness/volume
