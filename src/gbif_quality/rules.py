@@ -298,6 +298,18 @@ MAP_RULES = [
 
 RULES = NULL_RULES + TYPE_AND_RANGE_RULES + DUPLICATE_RULES + DOMAIN_RULES + MAP_RULES
 
+# Which group each rule belongs to, for reports ("missing values", ...).
+CATEGORY_BY_RULE = {
+    rule.rule_id: category
+    for category, group in [("missing values", NULL_RULES),
+                            ("types and ranges", TYPE_AND_RANGE_RULES),
+                            ("duplicates", DUPLICATE_RULES),
+                            ("domain", DOMAIN_RULES),
+                            ("map", MAP_RULES)]
+    for rule in group
+}
+RULES_BY_ID = {rule.rule_id: rule for rule in RULES}
+
 # The types parse.py promises. If one is wrong, that's a bug in OUR code,
 # not bad data, so run_rules stops with an error instead of flagging records.
 COLUMN_TYPES = {

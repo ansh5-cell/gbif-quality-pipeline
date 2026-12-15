@@ -14,8 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from gbif_quality import geo, parse, rules, warehouse  # noqa: E402
-from gbif_quality.config import load_watchlist  # noqa: E402
+from gbif_quality import rules, validate, warehouse  # noqa: E402
 
 
 def main():
@@ -29,34 +28,14 @@ def main():
         print("No successful run found. Run scripts/stage2_ingest.py first.")
         return 1
 
-    raw_rows = warehouse.load_run_records(con, run_id)
-    print(f"Run {run_id}: checking {len(raw_rows)} records "
-          f"against {len(rules.RULES)} rules\n")
-
-    df = parse.parse_records((key, species_key, record)
-                             for _, key, species_key, record in raw_rows)
-    df["searched_name"] = [name for name, _, _, _ in raw_rows]
-    df = add_map_columns(df)
-
-    results = rules.run_rules(df)
-    results["searched_name"] = df.loc[results["row"], "searched_name"].to_numpy()
-    warehouse.save_validation_results(con, run_id, results)
+    df, results, _ = validate.validate_run(con, run_id)
+    print(f"Run {run_id}: checked {len(df)} records against {len(rules.RULES)} rules\n")
 
     print_rule_summary(results, total=len(df))
     print_species_summary(df, results)
     print_gbif_comparison(df, results)
     con.close()
     return 0
-
-
-def add_map_columns(df):
-    """Look up land/sea, distance to coast and country for every record."""
-    habitat_by_name = {s["scientific_name"]: s["habitat"]
-                       for s in load_watchlist()["species"]}
-    habitat_by_species_key = {key: habitat_by_name.get(name) for name, key
-                              in zip(df["searched_name"], df["expected_species_key"])}
-    lookup = geo.GeoLookup(geo.load_countries(geo.download_country_borders()))
-    return geo.add_geo_columns(df, lookup, habitat_by_species_key, rules.GEO_BUFFER_KM)
 
 
 def print_rule_summary(results, total):
@@ -69,22 +48,13 @@ def print_rule_summary(results, total):
 
 def print_species_summary(df, results):
     """Verdict per record: reject if it broke any reject rule, else warn, else pass."""
-    rejected_rows = set(results.loc[results["severity"] == rules.REJECT, "row"])
-    warned_rows = set(results.loc[results["severity"] == rules.WARN, "row"]) - rejected_rows
-    verdict = verdicts_for(len(df), rejected_rows, warned_rows)
-
-    table = (df.assign(verdict=verdict)
+    table = (df.assign(verdict=validate.verdicts(df, results))
                .groupby(["searched_name", "verdict"]).size()
                .unstack(fill_value=0)
                .reindex(columns=["pass", "warn", "reject"], fill_value=0))
     table.loc["TOTAL"] = table.sum()
     print("\nVerdict per species (reject beats warn):")
     print(table.to_string())
-
-
-def verdicts_for(n, rejected_rows, warned_rows):
-    return ["reject" if i in rejected_rows else "warn" if i in warned_rows else "pass"
-            for i in range(n)]
 
 
 # Our rules next to the GBIF issue flags that check something similar.

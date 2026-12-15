@@ -177,3 +177,71 @@ def save_validation_results(con, run_id, results):
     except Exception:
         con.execute("ROLLBACK")
         raise
+
+
+# ------------------------------------------------------------ Stage 4 ----
+
+STAGE4_TABLES = {
+    # One tidy row per usable sighting (pass or warn).
+    "clean_sightings": """
+        run_id VARCHAR NOT NULL, gbif_record_key BIGINT, searched_name VARCHAR,
+        species_key BIGINT, species VARCHAR, latitude DOUBLE, longitude DOUBLE,
+        coordinate_uncertainty_m DOUBLE, event_date DATE, date_precision VARCHAR,
+        country_code VARCHAR, basis_of_record VARCHAR, recorded_by VARCHAR,
+        individual_count DOUBLE, verdict VARCHAR, warnings VARCHAR[]""",
+    # One row per flagged record (warn or reject), with the original record.
+    "quarantine_sightings": """
+        run_id VARCHAR NOT NULL, gbif_record_key BIGINT, searched_name VARCHAR,
+        severity VARCHAR, rules_failed VARCHAR[], reasons VARCHAR, record JSON,
+        quarantined_at TIMESTAMPTZ""",
+    # Headline numbers per run: what the Stage 6 dashboard will chart.
+    "run_quality": """
+        run_id VARCHAR PRIMARY KEY, checked_at TIMESTAMPTZ, rows_pulled INTEGER,
+        passed INTEGER, warned INTEGER, rejected INTEGER, not_detected INTEGER,
+        pass_rate DOUBLE, usable_rate DOUBLE""",
+    "run_rule_counts": """
+        run_id VARCHAR NOT NULL, rule_id VARCHAR, category VARCHAR,
+        severity VARCHAR, records INTEGER""",
+    "run_species_quality": """
+        run_id VARCHAR NOT NULL, searched_name VARCHAR, rows_pulled INTEGER,
+        passed INTEGER, warned INTEGER, rejected INTEGER, pass_rate DOUBLE""",
+}
+
+
+def create_stage4_tables(con):
+    for name, columns in STAGE4_TABLES.items():
+        con.execute(f"CREATE TABLE IF NOT EXISTS {name} ({columns})")
+
+
+def save_stage4_tables(con, run_id, tables):
+    """Replace one run's rows in every Stage 4 table, all or nothing.
+
+    tables: {table name: DataFrame whose columns match the table, in order}.
+    """
+    create_stage4_tables(con)
+    con.execute("BEGIN TRANSACTION")
+    try:
+        for name in STAGE4_TABLES:
+            con.execute(f"DELETE FROM {name} WHERE run_id = ?", [run_id])
+            rows = tables[name]
+            if len(rows) > 0:
+                con.register("incoming", rows)
+                con.execute(f"INSERT INTO {name} SELECT * FROM incoming")
+                con.unregister("incoming")
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+
+
+def previous_run_quality(con, run_id):
+    """The run_quality row of the latest run before this one, or None."""
+    create_stage4_tables(con)
+    row = con.execute(
+        """SELECT run_id, rows_pulled, pass_rate, usable_rate, rejected
+           FROM run_quality WHERE run_id < ? ORDER BY run_id DESC LIMIT 1""",
+        [run_id],
+    ).fetchone()
+    if row is None:
+        return None
+    return dict(zip(["run_id", "rows_pulled", "pass_rate", "usable_rate", "rejected"], row))
