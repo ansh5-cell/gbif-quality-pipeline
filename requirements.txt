@@ -4,4 +4,5 @@ pandas>=2.2
 PyYAML>=6.0
 duckdb>=1.1          # Stage 2: single-file database
 pandera>=0.24        # Stage 3: data validation rules on DataFrames
+shapely>=2.0         # Stage 3: points vs country borders (Natural Earth map)
 pytest>=8.0

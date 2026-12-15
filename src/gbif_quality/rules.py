@@ -12,7 +12,6 @@ runs every check (lazy=True), collects every failure instead of stopping at
 the first one, and also checks that each column has the type we expect.
 """
 
-import math
 from dataclasses import dataclass
 from typing import Callable
 
@@ -205,66 +204,6 @@ def is_a_field_record(df):
     return df["basis_of_record"].isna() | df["basis_of_record"].isin(FIELD_RECORD_TYPES)
 
 
-# A species' "known places" = 1-degree grid squares (about 110 km) holding at
-# least MIN_RECORDS_PER_SQUARE of its records. A first version used a box
-# around the middle 90% of records instead; on real data it flagged 185
-# records, nearly all real animals (turtles in French Polynesia, elephants in
-# Chad), because a box isn't a range. See docs/stage3_validation.md.
-MIN_RECORDS_PER_SQUARE = 3
-NEARBY_SQUARES = 3          # "far from known places" = no known square within 3
-
-
-def grid_square(lat, lon):
-    return (math.floor(lat), math.floor(lon))
-
-
-def known_squares(df):
-    """For each species: the set of grid squares where it is regularly recorded."""
-    located = df.dropna(subset=["latitude", "longitude"])
-    squares = {}
-    for species_key, group in located.groupby("expected_species_key"):
-        counts = pd.Series([grid_square(lat, lon) for lat, lon
-                            in zip(group["latitude"], group["longitude"])]).value_counts()
-        squares[species_key] = set(counts[counts >= MIN_RECORDS_PER_SQUARE].index)
-    return squares
-
-
-def near_known_square(known, lat, lon, distance):
-    if not -90 <= lat <= 90:
-        return False
-    row, col = grid_square(lat, lon)
-    return any((row + dr, col + dc) in known
-               for dr in range(-distance, distance + 1)
-               for dc in range(-distance, distance + 1))
-
-
-def not_swapped_or_negated(df):
-    """Catch typos like a swapped latitude/longitude or a lost minus sign.
-
-    No map needed: if a point is far from every place its species is known
-    from, but swapping the two numbers (or flipping a sign) would land it
-    exactly on a known place, it was probably typed wrong.
-    """
-    squares = known_squares(df)
-    suspicious = []
-    for species_key, lat, lon in zip(df["expected_species_key"],
-                                     df["latitude"], df["longitude"]):
-        known = squares.get(species_key, set())
-        if pd.isna(lat) or pd.isna(lon) or near_known_square(known, lat, lon, NEARBY_SQUARES):
-            suspicious.append(False)
-            continue
-        fixes = [(lon, lat), (-lat, lon), (lat, -lon)]   # swapped, -lat, -lon
-        suspicious.append(any(near_known_square(known, a, b, 0) for a, b in fixes))
-    return ~pd.Series(suspicious, index=df.index)
-
-
-def gbif_found_no_country_mismatch(df):
-    # Stand-in until we have our own country borders check (that needs a map
-    # library; see docs/stage3_validation.md). GBIF compares the country
-    # the publisher wrote with the country the coordinates fall in.
-    return ~df["gbif_issues"].apply(lambda issues: "COUNTRY_COORDINATE_MISMATCH" in issues)
-
-
 DOMAIN_RULES = [
     Rule("zero_zero_coordinates", REJECT, "coordinates are exactly (0, 0)",
          not_null_island, "latitude"),
@@ -272,17 +211,92 @@ DOMAIN_RULES = [
          is_a_presence_record, "occurrence_status"),
     Rule("wrong_species", REJECT, "GBIF filed it under a different species than we asked for",
          is_the_species_we_asked_for, "record_species_key"),
-    Rule("suspected_swapped_or_negated", WARN,
-         "far from where the species is known, but swapped/negated it lands on a known place",
-         not_swapped_or_negated, "latitude"),
     Rule("not_a_field_record", WARN, "a museum specimen, lab sample or citation, not a sighting",
          is_a_field_record, "basis_of_record"),
-    Rule("country_coordinate_mismatch", WARN,
-         "GBIF says the coordinates are not in the stated country",
-         gbif_found_no_country_mismatch, "country_code"),
 ]
 
-RULES = NULL_RULES + TYPE_AND_RANGE_RULES + DUPLICATE_RULES + DOMAIN_RULES
+
+# ------------------------------------------------------------ map rules ----
+# These read the columns geo.add_geo_columns fills in from Natural Earth
+# country borders. When those columns are empty (no map loaded, or no
+# coordinates), the rules pass: they only judge what they can see.
+
+# Coastlines and borders on a 1:50m map are rough, so a point must be more
+# than this far on the wrong side before we say anything.
+GEO_BUFFER_KM = 10
+# A land animal more than this far past the allowed distance is not a
+# rounding issue: the coordinates are simply wrong.
+FAR_OFFSHORE_KM = 50
+
+LAND_HABITATS = {"land", "freshwater"}   # lakes count as land on this map
+
+
+def allowed_km(df):
+    """Per record: GEO_BUFFER_KM, or the record's own uncertainty if bigger.
+
+    iNaturalist blurs threatened species by ~30 km on purpose; a point blurred
+    30 km can honestly land 30 km out to sea.
+    """
+    uncertainty_km = df["coordinate_uncertainty_m"] / 1000
+    return uncertainty_km.where(uncertainty_km > GEO_BUFFER_KM, GEO_BUFFER_KM)
+
+
+def km_past_allowed(df, at_sea):
+    """How far past the allowed distance from the coast a point is, on one side.
+
+    NaN for points on the other side of the coast (or with no coordinates).
+    """
+    on_that_side = (df["on_land"] == (not at_sea)).fillna(False)
+    return (df["km_to_coast"] - allowed_km(df)).where(on_that_side)
+
+
+def land_species_not_at_sea(df):
+    over = km_past_allowed(df, at_sea=True)
+    is_land_species = df["habitat"].isin(LAND_HABITATS)
+    return ~(is_land_species & (over > 0) & (over <= FAR_OFFSHORE_KM))
+
+
+def land_species_not_far_at_sea(df):
+    over = km_past_allowed(df, at_sea=True)
+    return ~(df["habitat"].isin(LAND_HABITATS) & (over > FAR_OFFSHORE_KM))
+
+
+def marine_species_not_far_inland(df):
+    # Turtles nest on beaches, so only "well inland" counts.
+    over = km_past_allowed(df, at_sea=False)
+    return ~((df["habitat"] == "marine") & (over > 0))
+
+
+def in_or_near_stated_country(df):
+    # Only judged on land: at sea, a country code usually means that
+    # country's waters (up to 370 km out), which this map doesn't have.
+    on_land = (df["on_land"] == True).fillna(False)  # noqa: E712
+    too_far = df["km_to_stated_country"] > allowed_km(df)
+    return ~(on_land & too_far)
+
+
+def no_coordinate_typo_found(df):
+    return df["coordinate_fix"].isna()
+
+
+MAP_RULES = [
+    Rule("land_species_at_sea", WARN,
+         f"land/freshwater species at sea, up to {FAR_OFFSHORE_KM} km past the allowance",
+         land_species_not_at_sea, "km_to_coast"),
+    Rule("land_species_far_at_sea", REJECT,
+         f"land/freshwater species at sea, over {FAR_OFFSHORE_KM} km past the allowance",
+         land_species_not_far_at_sea, "km_to_coast"),
+    Rule("marine_species_far_inland", WARN, "marine species well inland",
+         marine_species_not_far_inland, "km_to_coast"),
+    Rule("country_coordinate_mismatch", WARN,
+         "on land, but not in (or near) the country the record names",
+         in_or_near_stated_country, "country_at_point"),
+    Rule("coordinates_swapped_or_negated", WARN,
+         "not in its stated country, but swapping lat/lon or flipping a sign puts it there",
+         no_coordinate_typo_found, "coordinate_fix"),
+]
+
+RULES = NULL_RULES + TYPE_AND_RANGE_RULES + DUPLICATE_RULES + DOMAIN_RULES + MAP_RULES
 
 # The types parse.py promises. If one is wrong, that's a bug in OUR code,
 # not bad data, so run_rules stops with an error instead of flagging records.
@@ -295,6 +309,9 @@ COLUMN_TYPES = {
     "event_date": pa.Column("datetime64[ns]", nullable=True),
     "individual_count": pa.Column(float, nullable=True),
     "coordinate_uncertainty_m": pa.Column(float, nullable=True),
+    "on_land": pa.Column("boolean", nullable=True),
+    "km_to_coast": pa.Column(float, nullable=True),
+    "km_to_stated_country": pa.Column(float, nullable=True),
 }
 
 

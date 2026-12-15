@@ -115,6 +115,13 @@ def parse_records(rows):
             "life_stage": record.get("lifeStage"),
             "country_code": record.get("countryCode"),
             "gbif_issues": record.get("issues") or [],
+            # Map columns: left empty here, filled by geo.add_geo_columns.
+            "habitat": None,
+            "on_land": None,
+            "km_to_coast": float("nan"),
+            "country_at_point": None,
+            "km_to_stated_country": float("nan"),
+            "coordinate_fix": None,
         })
 
     df = pd.DataFrame(parsed)
@@ -124,4 +131,7 @@ def parse_records(rows):
     df["expected_species_key"] = df["expected_species_key"].astype("Int64")
     df["record_species_key"] = pd.array(df["record_species_key"], dtype="Int64")
     df["gbif_record_key"] = pd.array(df["gbif_record_key"], dtype="Int64")
+    df["on_land"] = df["on_land"].astype("boolean")
+    for column in ["habitat", "country_at_point", "coordinate_fix"]:
+        df[column] = df[column].astype(object)
     return df

@@ -14,7 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from gbif_quality import parse, rules, warehouse  # noqa: E402
+from gbif_quality import geo, parse, rules, warehouse  # noqa: E402
+from gbif_quality.config import load_watchlist  # noqa: E402
 
 
 def main():
@@ -35,6 +36,7 @@ def main():
     df = parse.parse_records((key, species_key, record)
                              for _, key, species_key, record in raw_rows)
     df["searched_name"] = [name for name, _, _, _ in raw_rows]
+    df = add_map_columns(df)
 
     results = rules.run_rules(df)
     results["searched_name"] = df.loc[results["row"], "searched_name"].to_numpy()
@@ -45,6 +47,16 @@ def main():
     print_gbif_comparison(df, results)
     con.close()
     return 0
+
+
+def add_map_columns(df):
+    """Look up land/sea, distance to coast and country for every record."""
+    habitat_by_name = {s["scientific_name"]: s["habitat"]
+                       for s in load_watchlist()["species"]}
+    habitat_by_species_key = {key: habitat_by_name.get(name) for name, key
+                              in zip(df["searched_name"], df["expected_species_key"])}
+    lookup = geo.GeoLookup(geo.load_countries(geo.download_country_borders()))
+    return geo.add_geo_columns(df, lookup, habitat_by_species_key, rules.GEO_BUFFER_KM)
 
 
 def print_rule_summary(results, total):
@@ -83,10 +95,12 @@ GBIF_EQUIVALENTS = {
         ["COORDINATE_OUT_OF_RANGE", "COORDINATE_INVALID"]),
     "(0, 0) coordinates": (["zero_zero_coordinates"], ["ZERO_COORDINATE"]),
     "swapped / negated coordinates": (
-        ["suspected_swapped_or_negated"],
+        ["coordinates_swapped_or_negated"],
         ["PRESUMED_SWAPPED_COORDINATE", "PRESUMED_NEGATED_LATITUDE",
          "PRESUMED_NEGATED_LONGITUDE", "SUSPECTED_NEGATED_LATITUDE",
          "SUSPECTED_NEGATED_LONGITUDE"]),
+    "country vs coordinates": (["country_coordinate_mismatch"],
+                               ["COUNTRY_COORDINATE_MISMATCH"]),
     "bad or imprecise date": (
         ["event_date_unparseable", "event_date_in_future", "event_date_imprecise"],
         ["RECORDED_DATE_INVALID", "RECORDED_DATE_UNLIKELY"]),
