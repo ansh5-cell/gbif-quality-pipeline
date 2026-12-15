@@ -111,6 +111,8 @@ def parse_records(rows):
             "occurrence_status": record.get("occurrenceStatus"),
             "basis_of_record": record.get("basisOfRecord"),
             "recorded_by": record.get("recordedBy"),
+            "sex": record.get("sex"),
+            "life_stage": record.get("lifeStage"),
             "country_code": record.get("countryCode"),
             "gbif_issues": record.get("issues") or [],
         })

@@ -137,7 +137,46 @@ TYPE_AND_RANGE_RULES = [
          coordinate_uncertainty_small, "coordinate_uncertainty_m"),
 ]
 
-RULES = NULL_RULES + TYPE_AND_RANGE_RULES
+# ----------------------------------------------------------- duplicates ----
+# In both rules the FIRST copy passes and every later copy fails, so a
+# duplicated sighting is still counted once.
+
+def gbif_key_is_unique(df):
+    key = df["gbif_record_key"]
+    return key.isna() | ~key.duplicated(keep="first")
+
+
+# These five must be known for two records to count as the same sighting.
+SAME_SIGHTING = ["expected_species_key", "latitude", "longitude",
+                 "event_date_raw", "recorded_by"]
+# ...and these must not differ. Real data showed why: a tiger-monitoring
+# project files each tiger separately (same place, day and team), and an
+# adult female and a subadult are clearly two animals, not one uploaded twice.
+SAME_ANIMAL = ["sex", "life_stage", "individual_count"]
+
+
+def not_a_repeat_sighting(df):
+    """Same species, spot, date and observer (and nothing saying it's a
+    different animal), under a different key.
+
+    Usually the same sighting uploaded twice (e.g. to two websites). We only
+    compare records that have all five SAME_SIGHTING fields: if the observer
+    is unknown we can't tell two people seeing one animal from one upload twice.
+    """
+    has_all_fields = df[SAME_SIGHTING].notna().all(axis=1)
+    repeat = df[SAME_SIGHTING + SAME_ANIMAL].duplicated(keep="first")
+    return ~(has_all_fields & repeat)
+
+
+DUPLICATE_RULES = [
+    Rule("duplicate_gbif_key", REJECT, "the same GBIF record appears twice in this run",
+         gbif_key_is_unique, "gbif_record_key"),
+    Rule("possible_duplicate_sighting", WARN,
+         "same species, place, date and observer as an earlier record",
+         not_a_repeat_sighting, "recorded_by"),
+]
+
+RULES = NULL_RULES + TYPE_AND_RANGE_RULES + DUPLICATE_RULES
 
 # The types parse.py promises. If one is wrong, that's a bug in OUR code,
 # not bad data, so run_rules stops with an error instead of flagging records.

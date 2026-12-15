@@ -100,8 +100,10 @@ def test_year_only_date_is_a_warning():
 
 
 def test_individual_count_only_checked_when_present():
-    broken = check(GOOD, with_(individualCount=2), with_(individualCount=0),
-                   with_(individualCount=1.5), with_(individualCount="lots"))
+    broken = check(GOOD, with_(individualCount=2, recordedBy="b"),
+                   with_(individualCount=0, recordedBy="c"),
+                   with_(individualCount=1.5, recordedBy="d"),
+                   with_(individualCount="lots", recordedBy="e"))
     assert broken[0] == set() and broken[1] == set()
     for row in (2, 3, 4):
         assert "individual_count_invalid" in broken[row]
@@ -109,6 +111,49 @@ def test_individual_count_only_checked_when_present():
 
 def test_large_coordinate_uncertainty_is_a_warning():
     broken = check(with_(coordinateUncertaintyInMeters=30000),
-                   with_(coordinateUncertaintyInMeters=50))
+                   with_(coordinateUncertaintyInMeters=50, recordedBy="b"))
     assert broken[0] == {"coordinate_uncertainty_large"}
     assert broken[1] == set()
+
+
+# ----------------------------------------------------------- duplicates ----
+
+def check_with_keys(*keyed_records):
+    """Like check(), but we choose each record's GBIF key."""
+    rows = [(key, 2435238, json.dumps(r)) for key, r in keyed_records]
+    results = rules.run_rules(parse.parse_records(rows))
+    broken = {i: set() for i in range(len(keyed_records))}
+    for row, rule_id in zip(results["row"], results["rule_id"]):
+        broken[row].add(rule_id)
+    return broken
+
+
+def test_same_gbif_key_twice_rejects_only_the_second():
+    broken = check_with_keys((5, GOOD), (5, GOOD), (6, with_(recordedBy="other")))
+    assert "duplicate_gbif_key" not in broken[0]
+    assert "duplicate_gbif_key" in broken[1]
+    assert "duplicate_gbif_key" not in broken[2]
+
+
+def test_same_sighting_under_two_keys_warns_on_the_second():
+    broken = check_with_keys((1, GOOD), (2, GOOD))
+    assert broken[0] == set()
+    assert broken[1] == {"possible_duplicate_sighting"}
+
+
+def test_different_observer_or_day_is_not_a_duplicate():
+    broken = check_with_keys((1, GOOD), (2, with_(recordedBy="someone else")),
+                             (3, with_(eventDate="2021-05-04")))
+    assert all(found == set() for found in broken.values())
+
+
+def test_unknown_observer_is_never_called_a_duplicate():
+    broken = check_with_keys((1, without("recordedBy")), (2, without("recordedBy")))
+    assert all(found == set() for found in broken.values())
+
+
+def test_clearly_different_animals_are_not_duplicates():
+    # Real case: a tiger survey files each tiger on its own record.
+    broken = check_with_keys((1, with_(sex="Female", lifeStage="Adult")),
+                             (2, with_(lifeStage="Subadult")))
+    assert all(found == set() for found in broken.values())
