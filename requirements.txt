@@ -1,6 +1,7 @@
-# We'll add pandera and streamlit in later stages.
+# We'll add streamlit in a later stage.
 requests>=2.32
 pandas>=2.2
 PyYAML>=6.0
 duckdb>=1.1          # Stage 2: single-file database
+pandera>=0.24        # Stage 3: data validation rules on DataFrames
 pytest>=8.0

@@ -126,3 +126,54 @@ def count_by_species(con, run_id):
            ORDER BY records DESC""",
         [run_id],
     ).fetchall()
+
+
+# ------------------------------------------------------------ Stage 3 ----
+
+def create_validation_table(con):
+    """One row per (record, broken rule). A record with no rows passed everything."""
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS validation_results (
+            run_id          VARCHAR NOT NULL,
+            searched_name   VARCHAR NOT NULL,
+            gbif_record_key BIGINT,
+            rule_id         VARCHAR NOT NULL,
+            severity        VARCHAR NOT NULL,   -- reject / warn
+            value           VARCHAR             -- the value that broke the rule
+        )
+    """)
+
+
+def latest_successful_run(con):
+    row = con.execute(
+        "SELECT run_id FROM runs WHERE status = 'success' ORDER BY run_id DESC LIMIT 1"
+    ).fetchone()
+    return row[0] if row else None
+
+
+def load_run_records(con, run_id):
+    """All raw records of one run: (searched_name, gbif_record_key, species_key, record)."""
+    return con.execute(
+        """SELECT searched_name, gbif_record_key, species_key, CAST(record AS VARCHAR)
+           FROM raw_occurrences WHERE run_id = ?
+           ORDER BY searched_name, gbif_record_key""",
+        [run_id],
+    ).fetchall()
+
+
+def save_validation_results(con, run_id, results):
+    """Replace this run's validation results (re-running never duplicates)."""
+    create_validation_table(con)
+    con.execute("BEGIN TRANSACTION")
+    try:
+        con.execute("DELETE FROM validation_results WHERE run_id = ?", [run_id])
+        if len(results) > 0:
+            rows = results.assign(run_id=run_id)[
+                ["run_id", "searched_name", "gbif_record_key", "rule_id", "severity", "value"]]
+            con.register("incoming_results", rows)
+            con.execute("INSERT INTO validation_results SELECT * FROM incoming_results")
+            con.unregister("incoming_results")
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
