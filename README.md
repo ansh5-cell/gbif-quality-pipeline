@@ -19,7 +19,7 @@ python scripts/stage3_validate.py # Stage 3: check every record against the qual
 
 - [x] Stage 1: pull one species from GBIF and profile messy fields ([findings](docs/stage1_findings.md))
 - [x] Stage 2: raw JSON + DuckDB raw table ([notes](docs/stage2_raw_storage.md))
-- [x] Stage 3: validation rules ([findings](docs/stage3_validation.md)); land/ocean check pending
+- [x] Stage 3: validation rules ([findings](docs/stage3_validation.md))
 - [ ] Stage 4: quarantine split + per-run report
 - [ ] Stage 5: schema drift + freshness/volume
 - [ ] Stage 6: scheduling, CI, dashboard
