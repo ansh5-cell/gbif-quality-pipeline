@@ -157,3 +157,70 @@ def test_clearly_different_animals_are_not_duplicates():
     broken = check_with_keys((1, with_(sex="Female", lifeStage="Adult")),
                              (2, with_(lifeStage="Subadult")))
     assert all(found == set() for found in broken.values())
+
+
+# ----------------------------------------------------------- domain/geo ----
+
+def test_zero_zero_is_rejected_but_zero_latitude_alone_is_fine():
+    broken = check(with_(decimalLatitude=0, decimalLongitude=0),
+                   with_(decimalLatitude=0, decimalLongitude=77, recordedBy="b"))
+    assert "zero_zero_coordinates" in broken[0]
+    assert "zero_zero_coordinates" not in broken[1]
+
+
+def test_not_detected_is_rejected():
+    assert "not_detected" in check(with_(occurrenceStatus="NOT_DETECTED"))[0]
+
+
+def test_wrong_species_is_rejected():
+    assert "wrong_species" in check(with_(speciesKey=999))[0]
+
+
+def test_museum_specimen_is_a_warning():
+    assert check(with_(basisOfRecord="PRESERVED_SPECIMEN"))[0] == {"not_a_field_record"}
+    assert check(with_(basisOfRecord="HUMAN_OBSERVATION"))[0] == set()
+
+
+def test_gbif_country_mismatch_flag_becomes_a_warning():
+    assert check(with_(issues=["COUNTRY_COORDINATE_MISMATCH"]))[0] == {
+        "country_coordinate_mismatch"}
+
+
+def snow_leopards_plus(*extra):
+    """40 normal snow leopard sightings in 4 spots around (40N, 80E), then the extras."""
+    spots = [(40.5, 80.5), (41.5, 80.5), (40.5, 81.5), (41.5, 81.5)]
+    normal = [with_(decimalLatitude=spots[i % 4][0], decimalLongitude=spots[i % 4][1],
+                    recordedBy=f"p{i}") for i in range(40)]
+    return check(*normal, *extra)
+
+
+def test_swapped_coordinates_are_caught():
+    broken = snow_leopards_plus(with_(decimalLatitude=80.5, decimalLongitude=40.5,
+                                      recordedBy="typo"))
+    assert "suspected_swapped_or_negated" in broken[40]
+    assert all("suspected_swapped_or_negated" not in broken[i] for i in range(40))
+
+
+def test_lost_minus_sign_is_caught():
+    broken = snow_leopards_plus(with_(decimalLatitude=-40.5, decimalLongitude=80.5,
+                                      recordedBy="typo"))
+    assert "suspected_swapped_or_negated" in broken[40]
+
+
+def test_far_away_but_no_fix_helps_is_not_flagged():
+    # A zoo in the USA: odd, but swapping or flipping signs doesn't fix it.
+    broken = snow_leopards_plus(with_(decimalLatitude=41.9, decimalLongitude=-87.6,
+                                      recordedBy="zoo"))
+    assert "suspected_swapped_or_negated" not in broken[40]
+
+
+def test_a_little_outside_known_places_is_not_flagged():
+    # 2 squares away from known places: a real animal wandering, not a typo.
+    broken = snow_leopards_plus(with_(decimalLatitude=43.5, decimalLongitude=80.5,
+                                      recordedBy="wanderer"))
+    assert "suspected_swapped_or_negated" not in broken[40]
+
+
+def test_small_species_has_no_usual_area():
+    broken = check(GOOD, with_(decimalLatitude=77, decimalLongitude=43.1, recordedBy="b"))
+    assert all("suspected_swapped_or_negated" not in found for found in broken.values())

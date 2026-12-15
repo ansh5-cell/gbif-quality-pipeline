@@ -42,6 +42,7 @@ def main():
 
     print_rule_summary(results, total=len(df))
     print_species_summary(df, results)
+    print_gbif_comparison(df, results)
     con.close()
     return 0
 
@@ -72,6 +73,34 @@ def print_species_summary(df, results):
 def verdicts_for(n, rejected_rows, warned_rows):
     return ["reject" if i in rejected_rows else "warn" if i in warned_rows else "pass"
             for i in range(n)]
+
+
+# Our rules next to the GBIF issue flags that check something similar.
+GBIF_EQUIVALENTS = {
+    "coordinates missing or out of range": (
+        ["latitude_missing", "longitude_missing", "latitude_out_of_range",
+         "longitude_out_of_range"],
+        ["COORDINATE_OUT_OF_RANGE", "COORDINATE_INVALID"]),
+    "(0, 0) coordinates": (["zero_zero_coordinates"], ["ZERO_COORDINATE"]),
+    "swapped / negated coordinates": (
+        ["suspected_swapped_or_negated"],
+        ["PRESUMED_SWAPPED_COORDINATE", "PRESUMED_NEGATED_LATITUDE",
+         "PRESUMED_NEGATED_LONGITUDE", "SUSPECTED_NEGATED_LATITUDE",
+         "SUSPECTED_NEGATED_LONGITUDE"]),
+    "bad or imprecise date": (
+        ["event_date_unparseable", "event_date_in_future", "event_date_imprecise"],
+        ["RECORDED_DATE_INVALID", "RECORDED_DATE_UNLIKELY"]),
+}
+
+
+def print_gbif_comparison(df, results):
+    print("\nOur rules vs GBIF's own issue flags (records):")
+    print(f"{'check':38s} {'ours':>6s} {'GBIF':>6s} {'both':>6s}")
+    for label, (our_rules, gbif_flags) in GBIF_EQUIVALENTS.items():
+        ours = set(results.loc[results["rule_id"].isin(our_rules), "row"])
+        gbif = set(df.index[df["gbif_issues"].apply(
+            lambda issues: any(flag in issues for flag in gbif_flags))])
+        print(f"{label:38s} {len(ours):6d} {len(gbif):6d} {len(ours & gbif):6d}")
 
 
 if __name__ == "__main__":

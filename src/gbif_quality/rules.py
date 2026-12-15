@@ -12,6 +12,7 @@ runs every check (lazy=True), collects every failure instead of stopping at
 the first one, and also checks that each column has the type we expect.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Callable
 
@@ -176,7 +177,112 @@ DUPLICATE_RULES = [
          not_a_repeat_sighting, "recorded_by"),
 ]
 
-RULES = NULL_RULES + TYPE_AND_RANGE_RULES + DUPLICATE_RULES
+# ----------------------------------------------------------- domain/geo ----
+
+def not_null_island(df):
+    # (0, 0) is in the Gulf of Guinea. It's almost always a blank form field
+    # saved as zero, not a real sighting.
+    return ~((df["latitude"] == 0) & (df["longitude"] == 0))
+
+
+def is_a_presence_record(df):
+    # Surveys also file "we looked and did NOT find it". That's useful
+    # science, but it is not a sighting.
+    return df["occurrence_status"] != "NOT_DETECTED"
+
+
+def is_the_species_we_asked_for(df):
+    return (df["record_species_key"].isna()
+            | (df["record_species_key"] == df["expected_species_key"]))
+
+
+FIELD_RECORD_TYPES = {"HUMAN_OBSERVATION", "MACHINE_OBSERVATION", "OBSERVATION", "OCCURRENCE"}
+
+
+def is_a_field_record(df):
+    # Museum specimens, lab samples and literature citations can be years
+    # removed from where/when an animal was actually alive and seen.
+    return df["basis_of_record"].isna() | df["basis_of_record"].isin(FIELD_RECORD_TYPES)
+
+
+# A species' "known places" = 1-degree grid squares (about 110 km) holding at
+# least MIN_RECORDS_PER_SQUARE of its records. A first version used a box
+# around the middle 90% of records instead; on real data it flagged 185
+# records, nearly all real animals (turtles in French Polynesia, elephants in
+# Chad), because a box isn't a range. See docs/stage3_validation.md.
+MIN_RECORDS_PER_SQUARE = 3
+NEARBY_SQUARES = 3          # "far from known places" = no known square within 3
+
+
+def grid_square(lat, lon):
+    return (math.floor(lat), math.floor(lon))
+
+
+def known_squares(df):
+    """For each species: the set of grid squares where it is regularly recorded."""
+    located = df.dropna(subset=["latitude", "longitude"])
+    squares = {}
+    for species_key, group in located.groupby("expected_species_key"):
+        counts = pd.Series([grid_square(lat, lon) for lat, lon
+                            in zip(group["latitude"], group["longitude"])]).value_counts()
+        squares[species_key] = set(counts[counts >= MIN_RECORDS_PER_SQUARE].index)
+    return squares
+
+
+def near_known_square(known, lat, lon, distance):
+    if not -90 <= lat <= 90:
+        return False
+    row, col = grid_square(lat, lon)
+    return any((row + dr, col + dc) in known
+               for dr in range(-distance, distance + 1)
+               for dc in range(-distance, distance + 1))
+
+
+def not_swapped_or_negated(df):
+    """Catch typos like a swapped latitude/longitude or a lost minus sign.
+
+    No map needed: if a point is far from every place its species is known
+    from, but swapping the two numbers (or flipping a sign) would land it
+    exactly on a known place, it was probably typed wrong.
+    """
+    squares = known_squares(df)
+    suspicious = []
+    for species_key, lat, lon in zip(df["expected_species_key"],
+                                     df["latitude"], df["longitude"]):
+        known = squares.get(species_key, set())
+        if pd.isna(lat) or pd.isna(lon) or near_known_square(known, lat, lon, NEARBY_SQUARES):
+            suspicious.append(False)
+            continue
+        fixes = [(lon, lat), (-lat, lon), (lat, -lon)]   # swapped, -lat, -lon
+        suspicious.append(any(near_known_square(known, a, b, 0) for a, b in fixes))
+    return ~pd.Series(suspicious, index=df.index)
+
+
+def gbif_found_no_country_mismatch(df):
+    # Stand-in until we have our own country borders check (that needs a map
+    # library; see docs/stage3_validation.md). GBIF compares the country
+    # the publisher wrote with the country the coordinates fall in.
+    return ~df["gbif_issues"].apply(lambda issues: "COUNTRY_COORDINATE_MISMATCH" in issues)
+
+
+DOMAIN_RULES = [
+    Rule("zero_zero_coordinates", REJECT, "coordinates are exactly (0, 0)",
+         not_null_island, "latitude"),
+    Rule("not_detected", REJECT, "a survey record saying the animal was NOT found",
+         is_a_presence_record, "occurrence_status"),
+    Rule("wrong_species", REJECT, "GBIF filed it under a different species than we asked for",
+         is_the_species_we_asked_for, "record_species_key"),
+    Rule("suspected_swapped_or_negated", WARN,
+         "far from where the species is known, but swapped/negated it lands on a known place",
+         not_swapped_or_negated, "latitude"),
+    Rule("not_a_field_record", WARN, "a museum specimen, lab sample or citation, not a sighting",
+         is_a_field_record, "basis_of_record"),
+    Rule("country_coordinate_mismatch", WARN,
+         "GBIF says the coordinates are not in the stated country",
+         gbif_found_no_country_mismatch, "country_code"),
+]
+
+RULES = NULL_RULES + TYPE_AND_RANGE_RULES + DUPLICATE_RULES + DOMAIN_RULES
 
 # The types parse.py promises. If one is wrong, that's a bug in OUR code,
 # not bad data, so run_rules stops with an error instead of flagging records.
