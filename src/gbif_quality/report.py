@@ -96,7 +96,7 @@ def top_warning_text(rule_table):
             f"({rules.RULES_BY_ID[top['rule_id']].why}).")
 
 
-def build_report(quality, rule_table, species_table, previous):
+def build_report(quality, rule_table, species_table, previous, drift=None, health=None):
     """The whole report as one Markdown string."""
     q = quality
     failing = rule_table[rule_table["records"] > 0].sort_values(
@@ -147,7 +147,11 @@ A record can break several rules, so these counts add up to more than the number
 
 ## Schema drift
 
-_Placeholder: Stage 5 will compare this run's fields with the previous run's and report new, missing or changed fields here._
+{drift_text(drift)}
+
+## Freshness and volume
+
+{health_text(health)}
 
 ## Where the data is
 
@@ -155,6 +159,55 @@ _Placeholder: Stage 5 will compare this run's fields with the previous run's and
 - `quarantine_sightings`: {q['warned'] + q['rejected']:,} flagged rows (severity `warn` or `reject`) with the original record
 - `run_quality`, `run_rule_counts`, `run_species_quality`: the numbers above
 """
+
+
+def drift_text(drift):
+    if drift is None:
+        return "_Not checked for this run._"
+    important = drift[drift["severity"].isin(["alert", "warn"])]
+    new_fields = drift[drift["change"] == "new_field"]
+    lines = []
+    if len(important) == 0:
+        lines.append("**No drift** in the fields this pipeline uses: none dropped, renamed "
+                     "or changed type, and no presence rate fell by 10 points or more.")
+    else:
+        lines.append(markdown_table(
+            ["field", "change", "severity", "detail"],
+            [[f"`{d.field}`", d.change, f"**{d.severity}**", d.detail]
+             for d in important.itertuples()]))
+    if len(new_fields) > 0:
+        common = new_fields[new_fields["found"].str.rstrip("%").astype(float) >= 1]
+        listed = ", ".join(f"`{f}` ({p})" for f, p in zip(common["field"], common["found"]))
+        lines.append(f"\nInfo: {len(new_fields)} field name(s) not in the baseline."
+                     + (f" On 1% of records or more: {listed}." if listed else
+                        " All on under 1% of records (one-off publisher fields)."))
+    else:
+        lines.append("\nNo field names that weren't in the baseline.")
+    return "\n".join(lines)
+
+
+def health_text(health):
+    if health is None:
+        return "_Not checked for this run._"
+    rows = []
+    for h in health.itertuples():
+        change = "" if pd.isna(h.volume_change_pct) else f" ({h.volume_change_pct:+.1f}%)"
+        since = ("" if pd.isna(h.days_since_new_records)
+                 else f"{h.days_since_new_records:g} / {int(h.expected_quiet_days)} days")
+        rows.append([h.searched_name, f"{h.rows:,}", f"{h.volume_status}{change}",
+                     f"{h.new_records:,}", since, h.freshness_status,
+                     "" if pd.isna(h.newest_event_date) else h.newest_event_date])
+    problems = health[health["volume_severity"].isin(["warn", "alert"])
+                      | (health["freshness_severity"] == "warn")]
+    summary = ("**No volume drops and no stale species.**" if len(problems) == 0 else
+               f"**{len(problems)} species need a look:** "
+               + ", ".join(problems["searched_name"]) + ".")
+    return (summary + "\n\n" + markdown_table(
+        ["species", "rows", "volume vs earlier runs", "new records",
+         "quiet for / allowed", "freshness", "newest sighting"], rows)
+        + "\n\n\"New\" = GBIF key not in any earlier run. \"Allowed\" = how long this "
+          "species can go with nothing new before that would happen less than 1 time in 100 "
+          "at its usual rate (at least 30 days).")
 
 
 def write_report(text, run_id, reports_dir=REPORTS_DIR):

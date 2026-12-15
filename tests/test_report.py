@@ -103,3 +103,33 @@ def test_previous_run_is_the_latest_earlier_one(tmp_path):
     assert warehouse.previous_run_quality(con, "RUN2")["run_id"] == "RUN1"
     assert warehouse.previous_run_quality(con, "RUN9")["run_id"] == "RUN3"
     con.close()
+
+
+# ------------------------------------------------------ Stage 5 sections ----
+
+def test_report_without_stage5_checks_says_so():
+    text = make_report(previous=None)
+    assert "## Schema drift\n\n_Not checked for this run._" in text
+
+
+def test_report_shows_drift_and_health():
+    drift_findings = pd.DataFrame([
+        {"field": "recordedBy", "change": "dropped", "severity": "alert",
+         "detail": "recordedBy is on no records", "expected": "97%", "found": "0%"},
+        {"field": "newThing", "change": "new_field", "severity": "info",
+         "detail": "", "expected": None, "found": "0.5%"}])
+    species_health = pd.DataFrame([{
+        "searched_name": "Panthera uncia", "rows": 90, "baseline_median_rows": 100.0,
+        "volume_change_pct": -10.0, "volume_status": "drop", "volume_severity": "warn",
+        "new_records": 0, "days_since_new_records": 3.0, "expected_quiet_days": 57,
+        "freshness_status": "ok", "freshness_severity": "ok",
+        "newest_event_date": "2026-11-30"}])
+    df, results, _ = validated()
+    quality = report.run_quality("RUN2", df, results, CHECKED_AT)
+    text = report.build_report(quality.iloc[0], report.rule_counts("RUN2", results),
+                               report.species_quality("RUN2", df, results), None,
+                               drift_findings, species_health)
+    assert "| `recordedBy` | dropped | **alert** |" in text
+    assert "1 field name(s) not in the baseline" in text
+    assert "1 species need a look:** Panthera uncia" in text
+    assert "| Panthera uncia | 90 | drop (-10.0%) | 0 | 3 / 57 days | ok | 2026-11-30 |" in text

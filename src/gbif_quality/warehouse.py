@@ -245,3 +245,37 @@ def previous_run_quality(con, run_id):
     if row is None:
         return None
     return dict(zip(["run_id", "rows_pulled", "pass_rate", "usable_rate", "rejected"], row))
+
+
+# ------------------------------------------------------------ Stage 5 ----
+
+STAGE5_TABLES = {
+    "run_schema_drift": """
+        run_id VARCHAR NOT NULL, field VARCHAR, change VARCHAR, severity VARCHAR,
+        detail VARCHAR, expected VARCHAR, found VARCHAR""",
+    "run_species_health": """
+        run_id VARCHAR NOT NULL, searched_name VARCHAR, rows INTEGER,
+        baseline_median_rows DOUBLE, volume_change_pct DOUBLE, volume_status VARCHAR,
+        volume_severity VARCHAR, new_records INTEGER, days_since_new_records DOUBLE,
+        expected_quiet_days INTEGER, freshness_status VARCHAR,
+        freshness_severity VARCHAR, newest_event_date VARCHAR""",
+}
+
+
+def save_stage5_tables(con, run_id, tables):
+    """Replace one run's drift and health rows, all or nothing."""
+    con.execute("BEGIN TRANSACTION")
+    try:
+        for name, columns in STAGE5_TABLES.items():
+            con.execute(f"CREATE TABLE IF NOT EXISTS {name} ({columns})")
+            con.execute(f"DELETE FROM {name} WHERE run_id = ?", [run_id])
+            rows = tables[name].assign(run_id=run_id)
+            rows = rows[["run_id"] + [c for c in rows.columns if c != "run_id"]]
+            if len(rows) > 0:
+                con.register("incoming", rows)
+                con.execute(f"INSERT INTO {name} SELECT * FROM incoming")
+                con.unregister("incoming")
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise

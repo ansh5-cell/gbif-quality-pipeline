@@ -13,7 +13,7 @@ pytest                            # run the tests
 python scripts/stage1_explore.py  # Stage 1: pull snow leopard data and profile it
 python scripts/stage2_ingest.py   # Stage 2: pull every watchlist species into data/warehouse.duckdb
 python scripts/stage3_validate.py # Stage 3: check every record against the quality rules
-python scripts/stage4_split_and_report.py  # Stage 4: clean/quarantine tables + reports/run_<id>.md
+python scripts/run_checks.py      # Stages 3-5: rules, clean/quarantine split, drift, freshness, reports/run_<id>.md
 ```
 
 ## Project status
@@ -22,6 +22,6 @@ python scripts/stage4_split_and_report.py  # Stage 4: clean/quarantine tables + 
 - [x] Stage 2: raw JSON + DuckDB raw table ([notes](docs/stage2_raw_storage.md))
 - [x] Stage 3: validation rules ([findings](docs/stage3_validation.md))
 - [x] Stage 4: quarantine split + per-run report ([notes + sample report](docs/stage4_quarantine_report.md))
-- [ ] Stage 5: schema drift + freshness/volume
+- [x] Stage 5: schema drift + freshness/volume ([notes + simulation](docs/stage5_drift_freshness.md))
 - [ ] Stage 6: scheduling, CI, dashboard
 - [ ] Stage 7: final README with real numbers
