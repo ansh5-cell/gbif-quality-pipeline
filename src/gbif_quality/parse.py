@@ -74,8 +74,12 @@ def parse_event_date(value):
 
 
 def to_number(value):
-    """Turn a value into a float, or NaN if it isn't a number."""
-    return pd.to_numeric(pd.Series([value]), errors="coerce").iloc[0]
+    """Turn a value into a float, or NaN if it isn't a number.
+
+    Always a float, even for 30000: otherwise a column of whole numbers
+    would come out as int and break the column types rules.py expects.
+    """
+    return float(pd.to_numeric(pd.Series([value]), errors="coerce").iloc[0])
 
 
 def parse_records(rows):

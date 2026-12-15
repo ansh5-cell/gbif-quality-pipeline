@@ -61,7 +61,83 @@ NULL_RULES = [
          has_event_date, "event_date_raw"),
 ]
 
-RULES = NULL_RULES
+# ------------------------------------------------------- types + ranges ----
+# Each of these skips empty values: "missing" is the null rules' job, so a
+# record with no latitude isn't ALSO blamed for a bad one.
+
+# iNaturalist hides the exact spot of threatened species (about 30 km), so
+# this threshold is a warning, not a reject. See docs/stage3_validation.md.
+MAX_COORDINATE_UNCERTAINTY_M = 10_000
+
+
+def today():
+    """Separate function so tests can pretend it's a different day."""
+    return pd.Timestamp.today().normalize()
+
+
+def latitude_is_a_number(df):
+    return df["latitude_raw"].isna() | df["latitude"].notna()
+
+
+def longitude_is_a_number(df):
+    return df["longitude_raw"].isna() | df["longitude"].notna()
+
+
+def latitude_in_range(df):
+    return df["latitude"].isna() | df["latitude"].between(-90, 90)
+
+
+def longitude_in_range(df):
+    return df["longitude"].isna() | df["longitude"].between(-180, 180)
+
+
+def event_date_parses(df):
+    return df["event_date_raw"].isna() | df["event_date"].notna()
+
+
+def event_date_not_in_future(df):
+    return df["event_date"].isna() | (df["event_date"] <= today())
+
+
+def event_date_exact_to_the_day(df):
+    return df["date_precision"].isna() | (df["date_precision"] == "day")
+
+
+def individual_count_is_whole_and_positive(df):
+    # 99.5% of records have no count at all (Stage 1), so only check it when present.
+    count = df["individual_count"]
+    is_ok = count.notna() & (count > 0) & (count == count.round())
+    return df["individual_count_raw"].isna() | is_ok
+
+
+def coordinate_uncertainty_small(df):
+    uncertainty = df["coordinate_uncertainty_m"]
+    return uncertainty.isna() | (uncertainty <= MAX_COORDINATE_UNCERTAINTY_M)
+
+
+TYPE_AND_RANGE_RULES = [
+    Rule("latitude_not_a_number", REJECT, "latitude can't be read as a number",
+         latitude_is_a_number, "latitude_raw"),
+    Rule("longitude_not_a_number", REJECT, "longitude can't be read as a number",
+         longitude_is_a_number, "longitude_raw"),
+    Rule("latitude_out_of_range", REJECT, "latitude outside -90..90",
+         latitude_in_range, "latitude"),
+    Rule("longitude_out_of_range", REJECT, "longitude outside -180..180",
+         longitude_in_range, "longitude"),
+    Rule("event_date_unparseable", REJECT, "eventDate isn't a real date",
+         event_date_parses, "event_date_raw"),
+    Rule("event_date_in_future", REJECT, "eventDate is after today",
+         event_date_not_in_future, "event_date_raw"),
+    Rule("event_date_imprecise", WARN, "only the month or year is known (or a long range)",
+         event_date_exact_to_the_day, "event_date_raw"),
+    Rule("individual_count_invalid", WARN, "individualCount present but not a whole number > 0",
+         individual_count_is_whole_and_positive, "individual_count_raw"),
+    Rule("coordinate_uncertainty_large", WARN,
+         f"location only known to within more than {MAX_COORDINATE_UNCERTAINTY_M // 1000} km",
+         coordinate_uncertainty_small, "coordinate_uncertainty_m"),
+]
+
+RULES = NULL_RULES + TYPE_AND_RANGE_RULES
 
 # The types parse.py promises. If one is wrong, that's a bug in OUR code,
 # not bad data, so run_rules stops with an error instead of flagging records.
