@@ -19,10 +19,13 @@ from gbif_quality import (drift, health, quarantine, raw_store, report,  # noqa:
 from gbif_quality.config import load_watchlist  # noqa: E402
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run-id", help="which run (default: latest successful)")
-    args = parser.parse_args()
+    parser.add_argument("--fail-on-alert", action="store_true",
+                        help="exit with code 2 if drift or volume raised an alert "
+                             "(after everything is saved)")
+    args = parser.parse_args(argv)
 
     con = warehouse.connect()
     run_id = args.run_id or warehouse.latest_successful_run(con)
@@ -72,6 +75,12 @@ def main():
     print(f"Freshness/volume: {health_flags} species flagged")
     print(f"Report: {path}")
     con.close()
+
+    has_alert = ((drift_findings["severity"] == "alert").any()
+                 or (species_health["volume_severity"] == "alert").any())
+    if args.fail_on_alert and has_alert:
+        print("ALERT raised: see the report's drift / volume sections.")
+        return 2
     return 0
 
 

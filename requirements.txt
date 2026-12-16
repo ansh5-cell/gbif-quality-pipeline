@@ -1,8 +1,8 @@
-# We'll add streamlit in a later stage.
 requests>=2.32
 pandas>=2.2
 PyYAML>=6.0
 duckdb>=1.1          # Stage 2: single-file database
 pandera>=0.24        # Stage 3: data validation rules on DataFrames
 shapely>=2.0         # Stage 3: points vs country borders (Natural Earth map)
+streamlit>=1.40     # Stage 6: dashboard (charts via its bundled Altair)
 pytest>=8.0

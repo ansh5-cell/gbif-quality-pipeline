@@ -29,6 +29,8 @@ from datetime import datetime, timezone
 
 import pandas as pd
 
+from gbif_quality import warehouse
+
 MIN_QUIET_DAYS = 30
 CHANCE = 100                 # "less than 1 time in 100"
 VOLUME_WARN_DROP_PCT = 5
@@ -83,39 +85,67 @@ def run_started_at(con, run_id):
     return con.execute("SELECT started_at FROM runs WHERE run_id = ?", [run_id]).fetchone()[0]
 
 
+def sync_first_seen(con, run_id):
+    """Record the first run each GBIF key appeared in (this run and successful earlier ones)."""
+    warehouse.create_stage5_tables(con)
+    con.execute(
+        """INSERT INTO record_first_seen
+           SELECT r.searched_name, r.gbif_record_key, min(r.run_id)
+           FROM raw_occurrences r JOIN runs USING (run_id)
+           WHERE r.gbif_record_key IS NOT NULL
+             AND ((runs.status = 'success' AND r.run_id < ?) OR r.run_id = ?)
+           GROUP BY ALL
+           ON CONFLICT DO UPDATE
+               SET first_run_id = least(first_run_id, excluded.first_run_id)""",
+        [run_id, run_id])
+
+
 def species_history(con, run_id):
-    """Per species: rows this run, new keys this run, and the last run that brought new keys."""
+    """Per species: rows this run, newest sighting, new keys, last run that brought new keys."""
+    sync_first_seen(con, run_id)
     return con.execute(
         """
-        WITH seen AS (                   -- every (species, key) in this or earlier runs
-            SELECT r.searched_name, r.gbif_record_key, min(r.run_id) AS first_run
-            FROM raw_occurrences r JOIN runs USING (run_id)
-            WHERE (runs.status = 'success' AND r.run_id < ?) OR r.run_id = ?
-            GROUP BY ALL
-        ),
-        this_run AS (
+        WITH this_run AS (
             SELECT searched_name, count(*) AS rows,
-                   max(CAST(left(record->>'eventDate', 10) AS VARCHAR)) AS newest_event
+                   max(left(record->>'eventDate', 10)) AS newest_event
             FROM raw_occurrences WHERE run_id = ? GROUP BY ALL
+        ),
+        firsts AS (
+            SELECT r.searched_name,
+                   count(*) FILTER (WHERE f.first_run_id = ?) AS new_records,
+                   max(f.first_run_id) FILTER (WHERE f.first_run_id <= ?) AS last_run_with_new
+            FROM raw_occurrences r
+            JOIN record_first_seen f USING (searched_name, gbif_record_key)
+            WHERE r.run_id = ? GROUP BY ALL
         )
         SELECT t.searched_name, t.rows, t.newest_event,
-               count(*) FILTER (WHERE s.first_run = ?) AS new_records,
-               max(s.first_run) AS last_run_with_new
-        FROM this_run t JOIN seen s USING (searched_name)
-        GROUP BY ALL
+               coalesce(f.new_records, 0) AS new_records, f.last_run_with_new
+        FROM this_run t LEFT JOIN firsts f USING (searched_name)
         """, [run_id, run_id, run_id, run_id]).df()
 
 
 def baseline_rows(con, runs):
-    """{species: median rows over the given earlier runs}."""
+    """{species: median rows over the given earlier runs}.
+
+    Counts come from run_species_health (kept forever), or from the raw rows
+    for an earlier run that was never checked.
+    """
     if not runs:
         return {}
+    warehouse.create_stage5_tables(con)
     placeholders = ", ".join("?" for _ in runs)
     rows = con.execute(
-        f"""SELECT searched_name, median(n) FROM (
+        f"""WITH from_health AS (
+                SELECT run_id, searched_name, rows AS n FROM run_species_health
+                WHERE run_id IN ({placeholders})),
+            from_raw AS (
                 SELECT run_id, searched_name, count(*) AS n FROM raw_occurrences
-                WHERE run_id IN ({placeholders}) GROUP BY ALL)
-            GROUP BY searched_name""", runs).fetchall()
+                WHERE run_id IN ({placeholders})
+                  AND run_id NOT IN (SELECT run_id FROM from_health)
+                GROUP BY ALL)
+            SELECT searched_name, median(n) FROM (
+                SELECT * FROM from_health UNION ALL SELECT * FROM from_raw)
+            GROUP BY searched_name""", runs + runs).fetchall()
     return dict(rows)
 
 

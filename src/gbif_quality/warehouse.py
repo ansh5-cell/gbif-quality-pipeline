@@ -13,6 +13,7 @@ Two tables:
 """
 
 import json
+import os
 from pathlib import Path
 
 import duckdb
@@ -20,7 +21,9 @@ import pandas as pd
 
 from gbif_quality import raw_store
 
-DB_PATH = Path("data/warehouse.duckdb")
+# GBIF_DB_PATH lets the scheduled workflow use published/warehouse.duckdb
+# (the copy it commits), so it never touches your local working database.
+DB_PATH = Path(os.environ.get("GBIF_DB_PATH", "data/warehouse.duckdb"))
 
 
 def connect(db_path=DB_PATH):
@@ -262,12 +265,24 @@ STAGE5_TABLES = {
 }
 
 
+def create_stage5_tables(con):
+    for name, columns in STAGE5_TABLES.items():
+        con.execute(f"CREATE TABLE IF NOT EXISTS {name} ({columns})")
+    # Kept forever (small: one row per GBIF key), so freshness still works
+    # after old runs' raw rows are deleted by retention.py.
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS record_first_seen (
+            searched_name VARCHAR NOT NULL, gbif_record_key BIGINT NOT NULL,
+            first_run_id VARCHAR NOT NULL,
+            PRIMARY KEY (searched_name, gbif_record_key))""")
+
+
 def save_stage5_tables(con, run_id, tables):
     """Replace one run's drift and health rows, all or nothing."""
     con.execute("BEGIN TRANSACTION")
     try:
-        for name, columns in STAGE5_TABLES.items():
-            con.execute(f"CREATE TABLE IF NOT EXISTS {name} ({columns})")
+        create_stage5_tables(con)
+        for name in STAGE5_TABLES:
             con.execute(f"DELETE FROM {name} WHERE run_id = ?", [run_id])
             rows = tables[name].assign(run_id=run_id)
             rows = rows[["run_id"] + [c for c in rows.columns if c != "run_id"]]

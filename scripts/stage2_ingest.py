@@ -17,7 +17,7 @@ from pathlib import Path
 # Let this script import our package from src/ without installing it.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from gbif_quality import gbif_client, raw_store, warehouse  # noqa: E402
+from gbif_quality import ingest, warehouse  # noqa: E402
 from gbif_quality.config import load_watchlist  # noqa: E402
 
 
@@ -38,44 +38,11 @@ def main():
     max_records = args.max_records   # None means "no cap"
     names = args.species or [s["scientific_name"] for s in config["species"]]
 
-    started_at = raw_store.utc_now()
-    run_id = raw_store.new_run_id(started_at)
     con = warehouse.connect()
-    warehouse.start_run(con, run_id, started_at)
-
-    print(f"Run {run_id}: {len(names)} species, records from {start_year} onward, "
-          f"cap per species: {max_records or 'none'}\n")
-
-    loaded_species = 0
-    loaded_records = 0
-    failures = []
-
-    for name in names:
-        print(f"== {name}")
-        # One species failing (GBIF hiccup, typo in the name) shouldn't
-        # throw away the others. We note it and keep going.
-        try:
-            species_info = gbif_client.resolve_species_key(name)
-            records, total_count = gbif_client.fetch_occurrences(
-                species_info["species_key"], start_year, max_records=max_records)
-            path = raw_store.save_raw_json(records, run_id, species_info, total_count)
-            rows = warehouse.load_raw_file(con, path)
-        except Exception as error:
-            print(f"   FAILED: {error}\n")
-            failures.append((name, str(error)))
-            continue
-
-        loaded_species += 1
-        loaded_records += rows
-        print(f"   saved {path}  |  loaded {rows} rows (GBIF has {total_count})\n")
-
-    if not failures:
-        status = "success"
-    elif loaded_species > 0:
-        status = "partial"
-    else:
-        status = "failed"
-    warehouse.finish_run(con, run_id, status, loaded_species, loaded_records)
+    run_id, status, failures = ingest.run_ingest(con, names, start_year, max_records)
+    loaded = warehouse.count_by_species(con, run_id)
+    loaded_species = len(loaded)
+    loaded_records = sum(records for _, records, _ in loaded)
 
     print(f"Run {run_id} finished: status={status}, "
           f"{loaded_species} species, {loaded_records} records\n")
