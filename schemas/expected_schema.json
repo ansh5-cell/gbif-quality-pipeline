@@ -1,0 +1,310 @@
+{
+  "about": "Expected shape of GBIF records. Built from a baseline run by scripts/update_expected_schema.py; review the diff before committing.",
+  "baseline_run": "20261213T043138Z",
+  "created_at": "2026-12-15T23:26:33Z",
+  "used_fields": {
+    "key": {
+      "types": [
+        "number"
+      ],
+      "presence_pct": 100.0
+    },
+    "speciesKey": {
+      "types": [
+        "number"
+      ],
+      "presence_pct": 100.0
+    },
+    "species": {
+      "types": [
+        "string"
+      ],
+      "presence_pct": 100.0
+    },
+    "decimalLatitude": {
+      "types": [
+        "number"
+      ],
+      "presence_pct": 97.98
+    },
+    "decimalLongitude": {
+      "types": [
+        "number"
+      ],
+      "presence_pct": 97.98
+    },
+    "coordinateUncertaintyInMeters": {
+      "types": [
+        "number"
+      ],
+      "presence_pct": 60.29
+    },
+    "eventDate": {
+      "types": [
+        "string"
+      ],
+      "presence_pct": 100.0
+    },
+    "individualCount": {
+      "types": [
+        "number"
+      ],
+      "presence_pct": 36.5
+    },
+    "occurrenceStatus": {
+      "types": [
+        "string"
+      ],
+      "presence_pct": 100.0
+    },
+    "basisOfRecord": {
+      "types": [
+        "string"
+      ],
+      "presence_pct": 100.0
+    },
+    "recordedBy": {
+      "types": [
+        "string"
+      ],
+      "presence_pct": 97.54
+    },
+    "countryCode": {
+      "types": [
+        "string"
+      ],
+      "presence_pct": 99.66
+    },
+    "issues": {
+      "types": [
+        "array"
+      ],
+      "presence_pct": 100.0
+    },
+    "sex": {
+      "types": [
+        "string"
+      ],
+      "presence_pct": 6.31
+    },
+    "lifeStage": {
+      "types": [
+        "string"
+      ],
+      "presence_pct": 12.06
+    }
+  },
+  "known_fields": [
+    "acceptedNameUsage",
+    "acceptedScientificName",
+    "acceptedTaxonKey",
+    "accessRights",
+    "associatedOccurrences",
+    "associatedReferences",
+    "associatedSequences",
+    "associatedTaxa",
+    "basisOfRecord",
+    "behavior",
+    "bibliographicCitation",
+    "catalogNumber",
+    "class",
+    "classKey",
+    "classifications",
+    "collectionCode",
+    "collectionID",
+    "collectionKey",
+    "continent",
+    "coordinatePrecision",
+    "coordinateUncertaintyInMeters",
+    "country",
+    "countryCode",
+    "county",
+    "crawlId",
+    "dataGeneralizations",
+    "datasetCategory",
+    "datasetID",
+    "datasetKey",
+    "datasetName",
+    "dateIdentified",
+    "day",
+    "decimalLatitude",
+    "decimalLongitude",
+    "degreeOfEstablishment",
+    "depth",
+    "depthAccuracy",
+    "disposition",
+    "distanceFromCentroidInMeters",
+    "dnaSequenceID",
+    "dynamicProperties",
+    "elevation",
+    "elevationAccuracy",
+    "endDayOfYear",
+    "establishmentMeans",
+    "eventDate",
+    "eventID",
+    "eventRemarks",
+    "eventTime",
+    "extensions",
+    "facts",
+    "family",
+    "familyKey",
+    "fieldNotes",
+    "fieldNumber",
+    "footprintWKT",
+    "gadm",
+    "gbifID",
+    "gbifRegion",
+    "genericName",
+    "genus",
+    "genusKey",
+    "geodeticDatum",
+    "georeferenceProtocol",
+    "georeferenceRemarks",
+    "georeferenceSources",
+    "georeferenceVerificationStatus",
+    "georeferencedBy",
+    "georeferencedDate",
+    "habitat",
+    "higherClassification",
+    "higherGeography",
+    "higherGeographyID",
+    "hostingOrganizationKey",
+    "http://unknown.org/allowCoordinatesFlipping",
+    "http://unknown.org/captive_cultivated",
+    "http://unknown.org/causeOfDeath",
+    "http://unknown.org/code",
+    "http://unknown.org/conceptualSchema",
+    "http://unknown.org/crawl_attempt",
+    "http://unknown.org/datasetCategory.gbif.org",
+    "http://unknown.org/dateLastUpdated",
+    "http://unknown.org/declaredCount",
+    "http://unknown.org/easting",
+    "http://unknown.org/feedbackURL",
+    "http://unknown.org/griddedDataset",
+    "http://unknown.org/id_threshold_skip",
+    "http://unknown.org/language",
+    "http://unknown.org/materialEntityType",
+    "http://unknown.org/maxSearchResponseRecords",
+    "http://unknown.org/nick",
+    "http://unknown.org/northing",
+    "http://unknown.org/omitFromScheduledCrawl",
+    "http://unknown.org/recordEnteredBy",
+    "http://unknown.org/recordID",
+    "http://unknown.org/recordedBy",
+    "http://unknown.org/species",
+    "http://unknown.org/status",
+    "http://unknown.org/taxonRankID",
+    "http://unknown.org/zone",
+    "identificationID",
+    "identificationReferences",
+    "identificationRemarks",
+    "identificationVerificationStatus",
+    "identifiedBy",
+    "identifiedByIDs",
+    "identifier",
+    "identifiers",
+    "individualCount",
+    "informationWithheld",
+    "infraspecificEpithet",
+    "installationKey",
+    "institutionCode",
+    "institutionID",
+    "institutionKey",
+    "isInCluster",
+    "isSequenced",
+    "island",
+    "issues",
+    "iucnRedListCategory",
+    "key",
+    "kingdom",
+    "kingdomKey",
+    "language",
+    "lastCrawled",
+    "lastInterpreted",
+    "lastParsed",
+    "license",
+    "lifeStage",
+    "locality",
+    "locationAccordingTo",
+    "locationID",
+    "locationRemarks",
+    "materialSampleID",
+    "media",
+    "modified",
+    "month",
+    "municipality",
+    "nameAccordingTo",
+    "nameAccordingToID",
+    "networkKeys",
+    "nomenclaturalCode",
+    "nucleotideSequence",
+    "occurrenceID",
+    "occurrenceRemarks",
+    "occurrenceStatus",
+    "order",
+    "orderKey",
+    "organismID",
+    "organismName",
+    "organismQuantity",
+    "organismQuantityType",
+    "organismRemarks",
+    "originalNameUsage",
+    "otherCatalogNumbers",
+    "ownerInstitutionCode",
+    "parentEventID",
+    "parentNameUsage",
+    "parentNameUsageID",
+    "phylum",
+    "phylumKey",
+    "preparations",
+    "previousIdentifications",
+    "programmeAcronym",
+    "projectId",
+    "protocol",
+    "publishedByGbifRegion",
+    "publisher",
+    "publishingCountry",
+    "publishingOrgKey",
+    "recordNumber",
+    "recordedBy",
+    "recordedByIDs",
+    "references",
+    "relations",
+    "relativeOrganismQuantity",
+    "reproductiveCondition",
+    "rights",
+    "rightsHolder",
+    "sampleSizeUnit",
+    "sampleSizeValue",
+    "samplingEffort",
+    "samplingProtocol",
+    "scientificName",
+    "scientificNameAuthorship",
+    "scientificNameID",
+    "sex",
+    "species",
+    "speciesKey",
+    "specificEpithet",
+    "startDayOfYear",
+    "stateProvince",
+    "superfamily",
+    "taxonConceptID",
+    "taxonID",
+    "taxonKey",
+    "taxonRank",
+    "taxonRemarks",
+    "taxonomicStatus",
+    "type",
+    "verbatimCoordinateSystem",
+    "verbatimDepth",
+    "verbatimElevation",
+    "verbatimEventDate",
+    "verbatimIdentification",
+    "verbatimLocality",
+    "verbatimSRS",
+    "vernacularName",
+    "vitality",
+    "waterBody",
+    "year"
+  ]
+}

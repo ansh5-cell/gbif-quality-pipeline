@@ -1,0 +1,79 @@
+# Runs the whole pipeline once a day, then commits the (slimmed) database
+# and that run's report back to the repository.
+#
+# GitHub only runs scheduled workflows from the DEFAULT branch (main), so
+# this file does nothing until it is merged into main.
+name: Scheduled pipeline run
+
+on:
+  schedule:
+    # 06:17 UTC every day. Not on the hour: GitHub's scheduler is busiest at
+    # :00 and delays or skips jobs then. 06:17 UTC is the early morning in
+    # Europe (GBIF is based in Copenhagen) and the night in the Americas.
+    - cron: "17 6 * * *"
+  workflow_dispatch:               # the "Run workflow" button, for manual runs
+
+permissions:
+  contents: write                  # needed to push the commit
+
+concurrency:
+  group: scheduled-pipeline        # two runs never overlap...
+  cancel-in-progress: false        # ...and a running one is never killed
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GBIF_DB_PATH: published/warehouse.duckdb
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Cache the Natural Earth country borders (3 MB)
+        uses: actions/cache@v4
+        with:
+          path: data/reference
+          key: natural-earth-50m-admin0-v5.1.2
+
+      - name: Run the pipeline
+        id: pipeline
+        continue-on-error: true    # still save the data and report if it fails
+        run: python scripts/run_pipeline.py --keep-detail-runs 1 --slim
+
+      - name: Keep the raw GBIF JSON as an artifact (90 days)
+        if: always() && steps.pipeline.outputs.run_id != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: raw-json-${{ steps.pipeline.outputs.run_id }}
+          path: data/raw/
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Commit the database and report
+        if: always() && steps.pipeline.outputs.run_id != ''
+        env:
+          RUN_ID: ${{ steps.pipeline.outputs.run_id }}
+          PASS_RATE: ${{ steps.pipeline.outputs.pass_rate }}
+          USABLE_RATE: ${{ steps.pipeline.outputs.usable_rate }}
+          INGEST_STATUS: ${{ steps.pipeline.outputs.ingest_status }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f published/warehouse.duckdb "reports/run_${RUN_ID}.md"
+          git commit -m "Scheduled run ${RUN_ID}: ${INGEST_STATUS}, pass rate ${PASS_RATE}%, usable ${USABLE_RATE}%"
+          git pull --rebase
+          git push
+
+      - name: Fail the job if the pipeline failed or raised an alert
+        if: steps.pipeline.outcome == 'failure'
+        run: |
+          echo "The pipeline exited with an error or an alert. See 'Run the pipeline' above and the committed report."
+          exit 1

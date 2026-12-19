@@ -1,0 +1,40 @@
+# Species the pipeline watches.
+# Add a species by copying a block and changing the names.
+# "scientific_name" is what we send to GBIF's name lookup.
+# "common_name" is only for humans reading reports.
+# "habitat" will be used by the land/ocean check in Stage 3 (land, marine, or both).
+
+settings:
+  start_year: 2020        # first run only pulls records from this year onward
+
+species:
+  - common_name: Snow leopard
+    scientific_name: Panthera uncia
+    habitat: land
+  - common_name: African savanna elephant
+    scientific_name: Loxodonta africana
+    habitat: land
+  - common_name: Giant panda
+    scientific_name: Ailuropoda melanoleuca
+    habitat: land
+  - common_name: Sumatran orangutan
+    scientific_name: Pongo abelii
+    habitat: land
+  - common_name: Tiger
+    scientific_name: Panthera tigris
+    habitat: land
+  - common_name: Red panda
+    scientific_name: Ailurus fulgens
+    habitat: land
+  - common_name: Hawksbill sea turtle
+    scientific_name: Eretmochelys imbricata
+    habitat: marine
+  - common_name: Axolotl
+    scientific_name: Ambystoma mexicanum
+    habitat: freshwater
+  - common_name: Whooping crane
+    scientific_name: Grus americana
+    habitat: land
+  - common_name: Hawaiian monk seal
+    scientific_name: Neomonachus schauinslandi
+    habitat: both

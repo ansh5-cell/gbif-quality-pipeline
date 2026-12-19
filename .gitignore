@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project-specific
+.venv/
+
+# Pipeline output (raw JSON + DuckDB file). Rebuilt by running the pipeline.
+data/
+
+# Per-run quality reports (rebuilt by scripts/stage4_split_and_report.py).
+reports/
