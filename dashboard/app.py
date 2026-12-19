@@ -23,10 +23,6 @@ MAP_RGB = {"pass": [10, 172, 35], "warn": [251, 179, 21]}
 
 st.set_page_config(page_title="GBIF data quality", layout="wide")
 
-# A thin gap between stacked segments, in the page's own background colour.
-DARK = getattr(getattr(st.context, "theme", None), "type", "light") == "dark"
-GAP = "#0e1117" if DARK else "#ffffff"
-
 
 @st.cache_resource
 def connect(path):
@@ -109,7 +105,7 @@ with st.container():
     st.subheader("Verdicts per species")
     quality = data.species_quality(con, run_id)
     order = quality.drop_duplicates("searched_name")["searched_name"].tolist()
-    chart = alt.Chart(quality).mark_bar(stroke=GAP, strokeWidth=2).encode(
+    chart = alt.Chart(quality).mark_bar().encode(
         y=alt.Y("searched_name:N", sort=order, title=None, axis=alt.Axis(labelLimit=260)),
         x=alt.X("share:Q", title="% of the species' records", scale=alt.Scale(domain=[0, 100])),
         color=alt.Color("verdict:N", title="verdict",
