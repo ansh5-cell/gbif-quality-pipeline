@@ -48,13 +48,13 @@ jobs:
         continue-on-error: true    # still save the data and report if it fails
         run: python scripts/run_pipeline.py --keep-detail-runs 1 --slim
 
-      - name: Keep the raw GBIF JSON as an artifact (90 days)
+      - name: Keep the raw GBIF JSON as an artifact (30 days)
         if: always() && steps.pipeline.outputs.run_id != ''
         uses: actions/upload-artifact@v4
         with:
           name: raw-json-${{ steps.pipeline.outputs.run_id }}
           path: data/raw/
-          retention-days: 90
+          retention-days: 30      # 11.6 MB a run; 90 days of daily runs would pass the free 500 MB
           if-no-files-found: warn
 
       - name: Commit the database and report
