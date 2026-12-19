@@ -19,7 +19,7 @@ On every push and pull request, GitHub Actions installs Python **3.14** (`action
 | permissions | `contents: write` (only to push that commit) |
 | overlap | `concurrency: scheduled-pipeline`, so a second run waits for the first and never runs at the same time |
 | borders file | Natural Earth (3 MB) is downloaded on the first run, then restored from the Actions cache |
-| raw JSON | uploaded as a workflow **artifact** `raw-json-<run_id>`, kept 90 days |
+| raw JSON | uploaded as a workflow **artifact** `raw-json-<run_id>`, kept 30 days (11.6 MB a run, so about 350 MB in total; the free plan for private repositories includes 500 MB) |
 | failure | the data and report are still committed (so you can see what went wrong), then the job is marked failed. Exit codes: 1 = a species failed to download, 2 = drift or volume raised an **alert** |
 
 `scripts/run_pipeline.py` also works locally. Without flags it keeps everything in `data/warehouse.duckdb`, and nothing is pruned.
@@ -47,7 +47,7 @@ Without retention, each run adds about 28 MB to the file, which would pass GitHu
 
 ### "Never modify raw data" in CI
 
-The raw GBIF JSON (`data/raw/<run_id>/*.json.gz`) is still written once and never changed. It just doesn't live in git: it's uploaded as a 90-day artifact. After that, a run's raw JSON is gone, but its summaries, first-seen keys and its rejected records' original JSON stay in the database. Your local `data/` folder keeps everything.
+The raw GBIF JSON (`data/raw/<run_id>/*.json.gz`) is still written once and never changed. It just doesn't live in git: it's uploaded as a 30-day artifact. After that, a run's raw JSON is gone, but its summaries, first-seen keys and its rejected records' original JSON stay in the database. Your local `data/` folder keeps everything.
 
 ### Before the schedule can start (one-time, by you)
 
