@@ -143,7 +143,7 @@ One record can break several rules. The rules at 0 are guards: GBIF already clea
 
 ## Known limitations
 
-- **The daily schedule isn't proven yet.** As of 19 December 2026 the workflow has succeeded on GitHub when started by hand, but has not yet started by itself.
+- **The daily run can start late.** It's set for 06:17 UTC. GitHub delays scheduled jobs when it's busy: the first automatic run, on 19 December 2026, succeeded but started about 6 hours late.
 - **`possible_duplicate_sighting` is mostly false alarms.** Wildlife surveys often file each animal separately, which looks like a duplicate. That's why it only warns.
 - **The map is coarse.** The 1:50m borders leave out small islands, so a point on one reads as "at sea". They also have no national waters, so country checks only apply on land.
 - **The pass rate mostly measures location blurring**, so the usable rate and the rule counts say more about quality.
