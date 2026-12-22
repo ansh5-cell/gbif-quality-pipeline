@@ -1,0 +1,27 @@
+rule_id,severity,category,why
+species_missing,reject,missing values,no species name: we can't say what was seen
+latitude_missing,reject,missing values,no latitude: can't place it on a map
+longitude_missing,reject,missing values,no longitude: can't place it on a map
+event_date_missing,reject,missing values,no date: can't tell when it was seen
+latitude_not_a_number,reject,types and ranges,latitude can't be read as a number
+longitude_not_a_number,reject,types and ranges,longitude can't be read as a number
+latitude_out_of_range,reject,types and ranges,latitude outside -90..90
+longitude_out_of_range,reject,types and ranges,longitude outside -180..180
+event_date_unparseable,reject,types and ranges,eventDate isn't a real date
+event_date_in_future,reject,types and ranges,eventDate is after today
+event_date_imprecise,warn,types and ranges,only the month or year is known (or a long range)
+individual_count_invalid,warn,types and ranges,individualCount present but not a whole number > 0
+coordinate_uncertainty_large,warn,types and ranges,location only known to within more than 10 km
+duplicate_gbif_key,reject,duplicates,the same GBIF record appears twice in this run
+possible_duplicate_sighting,warn,duplicates,"same species, place, date and observer as an earlier record"
+zero_zero_coordinates,reject,domain,"coordinates are exactly (0, 0)"
+not_detected,reject,domain,a survey record saying the animal was NOT found
+wrong_species,reject,domain,GBIF filed it under a different species than we asked for
+not_a_field_record,warn,domain,"a museum specimen, lab sample or citation, not a sighting"
+event_date_pileup,warn,domain,"one date covers over 50% of its dataset (1,000+ records): likely a publishing date, not the sighting date"
+introduced_population,warn,domain,outside the species' native range (introduced): not part of the endangered population
+land_species_at_sea,warn,map,"land/freshwater species at sea, up to 50 km past the allowance"
+land_species_far_at_sea,reject,map,"land/freshwater species at sea, over 50 km past the allowance"
+marine_species_far_inland,warn,map,marine species well inland
+country_coordinate_mismatch,warn,map,"on land, but not in (or near) the country the record names"
+coordinates_swapped_or_negated,warn,map,"not in its stated country, but swapping lat/lon or flipping a sign puts it there"

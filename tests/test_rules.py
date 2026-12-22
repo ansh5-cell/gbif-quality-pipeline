@@ -235,3 +235,14 @@ def test_a_rule_answering_na_counts_as_a_pass():
     # Pandera agrees when nothing else fails. (Mixed with failures, its report
     # has a row with no index: one more reason run_rules no longer uses it.)
     assert rules.run_rules_with_pandera(df, [rule([pd.NA, True])]).empty
+
+
+def test_dbt_rules_seed_matches_the_code():
+    """dbt/seeds/rules.csv is generated from rules.py (stage10_build_seeds.py)."""
+    import csv
+    from pathlib import Path
+    seed = Path(__file__).resolve().parent.parent / "dbt" / "seeds" / "rules.csv"
+    with open(seed) as file:
+        rows = list(csv.DictReader(file))
+    assert [(r["rule_id"], r["severity"], r["category"], r["why"]) for r in rows] == [
+        (r.rule_id, r.severity, rules.CATEGORY_BY_RULE[r.rule_id], r.why) for r in rules.RULES]

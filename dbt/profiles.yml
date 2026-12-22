@@ -1,0 +1,14 @@
+# Paths are relative to the repository root: run dbt through
+# scripts/stage10_dbt.py, or from the root with --project-dir dbt --profiles-dir dbt.
+gbif_quality:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: data/warehouse/marts.duckdb
+      threads: 4
+      attach:
+        # Stage 9's state database: read-only, dbt never changes it.
+        - path: data/state/state.duckdb
+          alias: state
+          read_only: true

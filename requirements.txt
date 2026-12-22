@@ -5,4 +5,6 @@ duckdb>=1.1          # Stage 2: single-file database
 pandera>=0.24        # Stage 3: data validation rules on DataFrames
 shapely>=2.0         # Stage 3: points vs country borders (Natural Earth map)
 streamlit>=1.40     # Stage 6: dashboard (charts via its bundled Altair)
+dbt-core>=1.12,<1.13   # Stage 10: SQL models + tests over the state database
+dbt-duckdb>=1.12,<1.13
 pytest>=8.0

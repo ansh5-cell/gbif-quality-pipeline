@@ -243,7 +243,8 @@ def apply_snapshot(download_key, folder=bulk_store.BULK_DIR, state_path=STATE_PA
     summary = plan(con, download_key, ruleset, species_contexts(context))
     log(f"  {download_key}: {summary['records']:,} records: {summary['new']:,} new, "
         f"{summary['changed']:,} changed, {summary['removed']:,} removed -> "
-        f"re-checking {summary['rechecked']:,}" + (" (full: ruleset changed)" if summary["full_recheck"] else ""))
+        f"re-checking {summary['rechecked']:,}" + (" (full: first snapshot, or the rules changed)"
+                                                  if summary["full_recheck"] else ""))
 
     # Only the species with records to re-check, then only those records.
     con.execute("""CREATE OR REPLACE TEMP TABLE todo_species AS
