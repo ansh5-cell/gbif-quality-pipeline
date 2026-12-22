@@ -68,10 +68,8 @@ def split_batch(df, results, verdict, checked_at):
     return verdicts, clean.reset_index(drop=True), quarantined.reset_index(drop=True)
 
 
-def validate_download(download_key, folder=bulk_store.BULK_DIR, batch_rows=bulk_parse.BATCH_ROWS):
-    """Check every record of a compacted download. Returns a summary dict."""
-    con = bulk_store.open_records(download_key, folder)
-    bulk_parse.add_dataset_date_stats(con)
+def prepare(con):
+    """Reference data for checking a download: habitats, native ranges, the map."""
     species = dict(con.execute("SELECT CAST(specieskey AS BIGINT), "
                                "any_value(coalesce(class, \"order\")) FROM occ GROUP BY 1").fetchall())
     habitat_by_key = {k: v["habitat"] for k, v in habitat.lookup_habitats(species).items()
@@ -80,27 +78,47 @@ def validate_download(download_key, folder=bulk_store.BULK_DIR, batch_rows=bulk_
     native_ranges = native_range.load_native_ranges()
     candidates = native_range.review_candidates(
         list(species), native_range.country_names_from_borders(borders), native_ranges)
-    lookup = geo.GeoLookup(geo.load_countries(borders))
+    return {"habitat_by_key": habitat_by_key, "native_ranges": native_ranges,
+            "candidates": candidates, "lookup": geo.GeoLookup(geo.load_countries(borders))}
+
+
+def check_species(con, context, checked_at, batch_rows=bulk_parse.BATCH_ROWS, only=None,
+                  records_table=None):
+    """Check these species (all if only is None), one batch at a time.
+
+    Yields (verdicts, clean, quarantined, records in batch). The view `occ`
+    and table `dataset_dates` must exist (bulk_parse.add_dataset_date_stats).
+    """
+    for keys in bulk_parse.species_batches(con, batch_rows, only, records_table):
+        df = bulk_parse.read_batch(con, keys, context["native_ranges"], records_table)
+        df, results, verdict = check_batch(df, context["lookup"], context["habitat_by_key"])
+        verdicts, clean, quarantined = split_batch(df, results, verdict, checked_at)
+        quarantine.check_every_record_landed_once(df, verdict, clean, quarantined)
+        yield verdicts, clean, quarantined, len(df)
+
+
+def validate_download(download_key, folder=bulk_store.BULK_DIR, batch_rows=bulk_parse.BATCH_ROWS):
+    """Check every record of a compacted download into Parquet. Returns a summary dict."""
+    con = bulk_store.open_records(download_key, folder)
+    bulk_parse.add_dataset_date_stats(con)
+    context = prepare(con)
 
     out = checked_folder(download_key, folder)
     for sub in ["verdicts", "clean", "quarantine"]:
         for old in (out / sub).glob("*.parquet"):
             old.unlink()
     checked_at = pd.Timestamp.now(tz="UTC")
-    total = 0
+    total, part = 0, 0
     started = time.monotonic()
-    batches = list(bulk_parse.species_batches(con, batch_rows))
-    for part, keys in enumerate(batches):
-        df = bulk_parse.read_batch(con, keys, native_ranges)
-        df, results, verdict = check_batch(df, lookup, habitat_by_key)
-        verdicts, clean, quarantined = split_batch(df, results, verdict, checked_at)
-        quarantine.check_every_record_landed_once(df, verdict, clean, quarantined)
+    batches = len(list(bulk_parse.species_batches(con, batch_rows)))
+    for part, (verdicts, clean, quarantined, n) in enumerate(
+            check_species(con, context, checked_at, batch_rows)):
         write_part(verdicts, out / "verdicts", part)
         write_part(clean, out / "clean", part)
         write_part(quarantined, out / "quarantine", part)
-        total += len(df)
-        print(f"  batch {part + 1}/{len(batches)}: {len(df):,} records "
+        total += n
+        print(f"  batch {part + 1}/{batches}: {n:,} records "
               f"({total:,} so far, {time.monotonic() - started:,.0f} s)")
     con.close()
-    return {"records": total, "batches": len(batches), "review_candidates": candidates,
+    return {"records": total, "batches": batches, "review_candidates": context["candidates"],
             "seconds": round(time.monotonic() - started), "checked_at": checked_at}

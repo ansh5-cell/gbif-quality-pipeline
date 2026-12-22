@@ -18,6 +18,20 @@ from gbif_quality import native_range, parse
 
 BATCH_ROWS = 500_000
 
+# The SQL for each column possible_duplicate_sighting compares, exactly as
+# read_batch produces it (rules.SAME_SIGHTING + rules.SAME_ANIMAL). Stage 9
+# hashes these to find a record's exact "sighting", so they must match.
+DUPLICATE_KEY_SQL = {
+    "expected_species_key": "CAST(specieskey AS BIGINT)",
+    "latitude": "decimallatitude",
+    "longitude": "decimallongitude",
+    "event_date_raw": "eventdate",
+    "recorded_by": "nullif(array_to_string(recordedby, ' | '), '')",
+    "sex": "NULL",                      # not in SIMPLE_PARQUET
+    "life_stage": "NULL",
+    "individual_count": "CAST(individualcount AS DOUBLE)",
+}
+
 SELECT_COLUMNS = """
     CAST(gbifid AS BIGINT)                AS gbif_record_key,
     CAST(specieskey AS BIGINT)            AS expected_species_key,
@@ -44,12 +58,24 @@ SELECT_COLUMNS = """
 """
 
 
-def species_batches(con, max_rows=BATCH_ROWS):
+def record_filter(records_table):
+    """SQL to keep only the GBIF keys listed in a table (Stage 9), or nothing."""
+    if records_table is None:
+        return ""
+    return f"AND CAST(gbifid AS BIGINT) IN (SELECT gbif_record_key FROM {records_table})"
+
+
+def species_batches(con, max_rows=BATCH_ROWS, only=None, records_table=None):
     """Group species into batches of at most max_rows records (a bigger species
     gets a batch of its own). A species is never split: the duplicate rules
-    must see all of its records together."""
-    counts = con.execute("SELECT CAST(specieskey AS BIGINT), count(*) FROM occ "
-                         "GROUP BY 1 ORDER BY 1").fetchall()
+    must see all of its records together. only: limit to these species keys;
+    records_table: count only the records listed there."""
+    counts = con.execute(f"SELECT CAST(specieskey AS BIGINT), count(*) FROM occ "
+                         f"WHERE true {record_filter(records_table)} "
+                         f"GROUP BY 1 ORDER BY 1").fetchall()
+    if only is not None:
+        only = set(only)
+        counts = [(key, n) for key, n in counts if key in only]
     batch, size = [], 0
     for key, n in counts:
         if batch and size + n > max_rows:
@@ -75,14 +101,16 @@ def add_dataset_date_stats(con):
         GROUP BY ALL""")
 
 
-def read_batch(con, species_keys, native_ranges=None):
+def read_batch(con, species_keys, native_ranges=None, records_table=None):
     """One typed row per record for these species, columns as parse.parse_records.
 
     native_ranges: {species_key: native country codes} (native_range.py)
+    records_table: only the GBIF keys listed in this table (Stage 9)
     """
     df = con.execute(f"SELECT {SELECT_COLUMNS}, d.dataset_date_records, d.dataset_date_share "
                      f"FROM occ LEFT JOIN dataset_dates d USING (datasetkey, eventdate) "
                      f"WHERE CAST(specieskey AS BIGINT) IN (SELECT unnest($keys)) "
+                     f"{record_filter(records_table)} "
                      f"ORDER BY expected_species_key, gbif_record_key",
                      {"keys": species_keys}).df()
     df["introduced_here"] = native_range.outside_native_range(
