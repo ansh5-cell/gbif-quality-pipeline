@@ -3,6 +3,8 @@ rules they break."""
 
 import json
 
+import pandas as pd
+
 from gbif_quality import parse, rules
 
 GOOD = {"species": "Uncia uncia", "decimalLatitude": 43.1, "decimalLongitude": 77.0,
@@ -179,3 +181,57 @@ def test_wrong_species_is_rejected():
 def test_museum_specimen_is_a_warning():
     assert check(with_(basisOfRecord="PRESERVED_SPECIMEN"))[0] == {"not_a_field_record"}
     assert check(with_(basisOfRecord="HUMAN_OBSERVATION"))[0] == set()
+
+
+# ------------------------------------------------------ Stage 8 rules ----
+
+def test_event_date_pileup_needs_both_size_and_share():
+    df = pd.DataFrame({
+        "dataset_date_records": [1_784_961, 999, 5_000, None],
+        "dataset_date_share": [0.97, 0.99, 0.10, None],
+    })
+    assert rules.date_not_a_pileup(df).tolist() == [False, True, True, True]
+
+
+def test_introduced_population_from_range_or_from_the_record():
+    df = pd.DataFrame({
+        "introduced_here": [True, False, False, None],
+        "establishment_means": [None, "introduced", "native", None],
+    })
+    assert rules.not_an_introduced_population(df).tolist() == [False, False, True, True]
+
+
+def test_stage8_rules_pass_everything_without_their_columns():
+    df = pd.DataFrame({"latitude": [1.0, 2.0]})
+    assert rules.date_not_a_pileup(df).all()
+    assert rules.not_an_introduced_population(df).all()
+
+
+def test_direct_rules_match_the_pandera_version():
+    """run_rules (fast) and run_rules_with_pandera (Stage 3) must agree exactly."""
+    changes = [{}, {"decimalLatitude": None}, {"decimalLongitude": "abc"},
+               {"decimalLatitude": 95}, {"eventDate": None}, {"eventDate": "2021-05"},
+               {"eventDate": "not a date"}, {"eventDate": "2999-01-01"},
+               {"occurrenceStatus": "ABSENT"}, {"basisOfRecord": "PRESERVED_SPECIMEN"},
+               {"individualCount": -2}, {"coordinateUncertaintyInMeters": 50_000},
+               {"decimalLatitude": 0, "decimalLongitude": 0}, {"speciesKey": 1},
+               {"species": None}, {}, {"recordedBy": "other"}]
+    rows = [(i + 1, 2435238, json.dumps(dict(GOOD, **change))) for i, change in enumerate(changes)]
+    rows.append(rows[0])                               # the same GBIF key twice
+    df = parse.parse_records(rows)
+    fast, pandera = rules.run_rules(df), rules.run_rules_with_pandera(df)
+    assert fast["rule_id"].nunique() >= 10
+    pd.testing.assert_frame_equal(fast.astype(str), pandera.astype(str))
+
+
+def test_a_rule_answering_na_counts_as_a_pass():
+    df = parse.parse_records([(1, 2435238, json.dumps(GOOD)), (2, 2435238, json.dumps(GOOD))])
+
+    def rule(answers):
+        return rules.Rule("unsure", rules.WARN, "test", lambda d: pd.Series(
+            answers, index=d.index, dtype="boolean"), "species")
+
+    assert rules.run_rules(df, [rule([pd.NA, False])])["row"].tolist() == [1]
+    # Pandera agrees when nothing else fails. (Mixed with failures, its report
+    # has a row with no index: one more reason run_rules no longer uses it.)
+    assert rules.run_rules_with_pandera(df, [rule([pd.NA, True])]).empty

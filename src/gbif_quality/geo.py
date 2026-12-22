@@ -167,13 +167,18 @@ def add_geo_columns(df, lookup, habitat_by_species_key, buffer_km):
     df.loc[located, "on_land"] = pd.array([c is not None for c in country], dtype="boolean")
     df.loc[located, "km_to_coast"] = lookup.km_to_coast(lats, lons)
 
-    for row in df.index[located & df["country_code"].notna()]:
+    # Most records sit in the country they name: settle those for the whole
+    # table at once, and only loop over the rest (about 5% of the bulk data).
+    stated_codes = df["country_code"]
+    overseas = stated_codes.map(OVERSEAS_REGIONS).fillna(stated_codes)
+    checkable = located & stated_codes.notna()
+    in_stated = checkable & ((df["country_at_point"] == stated_codes)
+                             | (df["country_at_point"] == overseas))
+    df.loc[in_stated, "km_to_stated_country"] = 0.0
+
+    for row in df.index[checkable & ~in_stated]:
         stated = df.at[row, "country_code"]
         lat, lon = df.at[row, "latitude"], df.at[row, "longitude"]
-        same_country = {stated, OVERSEAS_REGIONS.get(stated, stated)}
-        if df.at[row, "country_at_point"] in same_country:
-            df.at[row, "km_to_stated_country"] = 0.0
-            continue
         distance = lookup.km_to_country(stated, lat, lon)
         df.at[row, "km_to_stated_country"] = distance
 

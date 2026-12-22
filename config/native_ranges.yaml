@@ -1,0 +1,36 @@
+# Reviewed native ranges, used by the `introduced_population` rule.
+#
+# IUCN rates a species once, for the whole world. A record of a listed species
+# in a country OUTSIDE its native range is a real animal, but not part of the
+# endangered population. Only species listed here are checked, because GBIF's
+# range data can't answer this safely on its own (see docs/stage8_bulk_scale.md):
+# the Global Register of Introduced and Invasive Species lists a species for a
+# whole country even when it was only moved within it (the Mauritius fody onto
+# an islet off Mauritius, the only country it lives in).
+#
+# Add a species: list every country where it's native (two-letter codes), and
+# say where the range comes from. The quality report lists the biggest
+# unreviewed candidates.
+
+2436940:
+  species: Oryctolagus cuniculus (European rabbit)
+  native: [ES, PT, FR, MA, DZ]
+  source: >-
+    IUCN Red List: native to the Iberian Peninsula, south-west France and
+    north-west Africa. Introduced worldwide (Australia, Britain, Chile, New
+    Zealand...), where it's a pest.
+
+2436603:
+  species: Macaca fascicularis (long-tailed macaque)
+  native: [BD, BN, ID, IN, KH, LA, MM, MY, PH, SG, TH, TL, VN]
+  source: >-
+    IUCN Red List: native to mainland and island South-east Asia (India's
+    Nicobar Islands included). Introduced to Mauritius, Palau, Hong Kong
+    and New Guinea.
+
+5228229:
+  species: Balearica regulorum (grey crowned crane)
+  native: [AO, BI, BW, CD, KE, MW, MZ, NA, RW, SZ, TZ, UG, ZA, ZM, ZW]
+  source: >-
+    IUCN Red List: eastern and southern Africa. Records elsewhere (e.g. the
+    United Arab Emirates) are escaped or kept birds.

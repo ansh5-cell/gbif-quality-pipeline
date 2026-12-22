@@ -170,7 +170,7 @@ docs/                     detailed notes for each stage
 .github/workflows/        tests on every push + the scheduled run
 ```
 
-Detailed notes: [1. first look at the data](docs/stage1_findings.md) · [2. raw storage](docs/stage2_raw_storage.md) · [3. validation rules](docs/stage3_validation.md) · [4. quarantine and reports](docs/stage4_quarantine_report.md) · [5. drift and freshness](docs/stage5_drift_freshness.md) · [6. schedule, tests and dashboard](docs/stage6_schedule_ci_dashboard.md)
+Detailed notes: [1. first look at the data](docs/stage1_findings.md) · [2. raw storage](docs/stage2_raw_storage.md) · [3. validation rules](docs/stage3_validation.md) · [4. quarantine and reports](docs/stage4_quarantine_report.md) · [5. drift and freshness](docs/stage5_drift_freshness.md) · [6. schedule, tests and dashboard](docs/stage6_schedule_ci_dashboard.md) · [8. bulk scale: 4.78 million records](docs/stage8_bulk_scale.md)
 
 ## Data and license
 

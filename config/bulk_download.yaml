@@ -1,0 +1,7 @@
+# Stage 8: what the bulk download asks GBIF for.
+# GBIF builds the file on its side and gives it a DOI (a citable ID).
+
+start_year: 2020
+kingdom_key: 1                      # 1 = Animalia (plants are kingdom 6)
+iucn_categories: [CR, EN]           # Critically Endangered, Endangered
+format: SIMPLE_PARQUET              # columnar file: fast to scan, ~10x smaller than CSV
