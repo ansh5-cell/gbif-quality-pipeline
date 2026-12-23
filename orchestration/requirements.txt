@@ -1,0 +1,9 @@
+# Stage 12: Airflow lives in its OWN environment (.venv-airflow), apart from
+# the pipeline's .venv, because it pins several hundred packages. Install
+# with Airflow's official constraints file, which pins every one of them:
+#
+#   python3.14 -m venv .venv-airflow
+#   .venv-airflow/bin/pip install -r orchestration/requirements.txt \
+#     --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.14.txt
+apache-airflow==3.4.1
+pytest

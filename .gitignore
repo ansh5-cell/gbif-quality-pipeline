@@ -237,3 +237,7 @@ dbt/logs/
 dbt/dbt_packages/
 logs/
 dbt/.user.yml
+
+# Stage 12: Airflow (its own environment and local database)
+.venv-airflow/
+.airflow/
