@@ -85,6 +85,33 @@ def download_status(key):
     return response.json()
 
 
+FAILED_STATUSES = ("FAILED", "KILLED", "CANCELLED", "FILE_ERASED")
+# Exit codes for --check, read by Airflow's sensor. NOT_YET is deliberately not 1:
+# Python exits with 1 when it crashes, and a crash must fail, not wait 12 hours.
+READY, FAILED, NOT_YET = 0, 2, 99
+
+
+def check_status(key):
+    """One look at a download: (READY / NOT_YET / FAILED, what GBIF said).
+
+    A key GBIF doesn't know (404) is FAILED; a network hiccup or a GBIF
+    server error is NOT_YET, so the sensor simply looks again later."""
+    try:
+        status = download_status(key)["status"]
+    except requests.HTTPError as error:
+        code = error.response.status_code if error.response is not None else None
+        if code is not None and 400 <= code < 500:
+            return FAILED, f"GBIF answered {code}: no such download"
+        return NOT_YET, f"GBIF answered {code}; will look again"
+    except (requests.ConnectionError, requests.Timeout) as error:
+        return NOT_YET, f"couldn't reach GBIF ({type(error).__name__}); will look again"
+    if status == "SUCCEEDED":
+        return READY, status
+    if status in FAILED_STATUSES:
+        return FAILED, status
+    return NOT_YET, status
+
+
 def wait_until_ready(key, seconds_between_checks=SECONDS_BETWEEN_CHECKS):
     """Check every minute until GBIF says SUCCEEDED (or it fails, or 12 hours pass)."""
     deadline = time.monotonic() + MAX_HOURS_TO_WAIT * 3600
@@ -94,7 +121,7 @@ def wait_until_ready(key, seconds_between_checks=SECONDS_BETWEEN_CHECKS):
         print(f"  {time.strftime('%H:%M:%S')} {key}: {status}")
         if status == "SUCCEEDED":
             return info
-        if status in ("FAILED", "KILLED", "CANCELLED", "FILE_ERASED"):
+        if status in FAILED_STATUSES:
             raise RuntimeError(f"GBIF download {key} ended as {status}")
         if time.monotonic() > deadline:
             raise RuntimeError(f"GBIF download {key} not ready after {MAX_HOURS_TO_WAIT} hours")

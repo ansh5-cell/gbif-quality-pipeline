@@ -48,3 +48,32 @@ def test_wait_until_ready_returns_info(monkeypatch):
     monkeypatch.setattr(bulk_download, "download_status",
                         lambda key: {"status": next(states), "key": key})
     assert bulk_download.wait_until_ready("k", seconds_between_checks=0)["key"] == "k"
+
+
+def test_check_status_maps_gbif_status_to_exit_codes(monkeypatch):
+    assert bulk_download.NOT_YET not in (0, 1)       # 1 is what a crash exits with
+    for status, code in [("SUCCEEDED", 0), ("RUNNING", 99), ("PREPARING", 99), ("SUSPENDED", 99),
+                         ("FAILED", 2), ("KILLED", 2), ("CANCELLED", 2), ("FILE_ERASED", 2)]:
+        monkeypatch.setattr(bulk_download, "download_status", lambda key, s=status: {"status": s})
+        assert bulk_download.check_status("k") == (code, status)
+
+
+def test_check_status_unknown_key_fails_but_a_hiccup_waits(monkeypatch):
+    import requests
+
+    def answer(code):
+        def fake(key):
+            response = requests.Response()
+            response.status_code = code
+            raise requests.HTTPError(response=response)
+        return fake
+
+    monkeypatch.setattr(bulk_download, "download_status", answer(404))
+    assert bulk_download.check_status("typo")[0] == bulk_download.FAILED
+    monkeypatch.setattr(bulk_download, "download_status", answer(503))
+    assert bulk_download.check_status("k")[0] == bulk_download.NOT_YET
+
+    def offline(key):
+        raise requests.ConnectionError("offline")
+    monkeypatch.setattr(bulk_download, "download_status", offline)
+    assert bulk_download.check_status("k")[0] == bulk_download.NOT_YET
