@@ -1,0 +1,45 @@
+version: 2
+
+models:
+  - name: stg_verdicts
+    description: The state database's verdict for every current record.
+    columns:
+      - name: gbif_record_key
+        data_tests: [unique, not_null]
+      - name: verdict
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [pass, warn, reject]
+      - name: checked_in_snapshot
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_snapshots')
+                field: snapshot_key
+
+  - name: stg_rule_failures
+    description: One row per (record, rule it broke).
+    columns:
+      - name: rule_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('rules')
+                field: rule_id
+
+  - name: stg_occurrences
+    description: The raw GBIF snapshot, renamed and typed.
+    columns:
+      - name: gbif_record_key
+        data_tests: [unique, not_null]
+      - name: species_key
+        data_tests: [not_null]
+
+  - name: stg_snapshots
+    description: Every snapshot the state database has applied.
+    columns:
+      - name: applied_at
+        data_tests: [unique, not_null]

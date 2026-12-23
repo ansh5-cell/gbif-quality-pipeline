@@ -1,0 +1,139 @@
+version: 2
+
+models:
+  - name: fct_record_quality
+    description: >
+      One row per current GBIF record: its verdict, the rules it broke, and the
+      fields to slice it by. Incremental: each run takes in only what the last
+      snapshot re-checked, and drops records GBIF removed.
+    columns:
+      - name: gbif_record_key
+        description: GBIF's key for the record.
+        data_tests: [unique, not_null]
+      - name: species_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_species')
+                field: species_key
+      - name: dataset_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_datasets')
+                field: dataset_key
+      - name: verdict
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [pass, warn, reject]
+      - name: is_usable
+        description: pass or warn (not rejected).
+
+  - name: dim_species
+    description: One row per species, with a class fallback for fishes GBIF gives no class.
+    columns:
+      - name: species_key
+        data_tests: [unique, not_null]
+      - name: class_group
+        data_tests: [not_null]
+      - name: habitat
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [land, marine, freshwater, both, unknown]
+
+  - name: dim_datasets
+    description: One row per dataset, with its GBIF title.
+    columns:
+      - name: dataset_key
+        data_tests: [unique, not_null]
+
+  - name: agg_overall_quality
+    description: The headline numbers for the current snapshot (one row).
+    data_tests:
+      - dbt_utils_free_row_count:
+          arguments:
+            expected: 1
+
+  - name: agg_species_quality
+    description: Per species, how usable its records are and which rule fails most.
+    columns:
+      - name: species_key
+        data_tests: [unique, not_null]
+      - name: usable_rate
+        data_tests:
+          - between_0_and_100
+
+  - name: agg_dataset_quality
+    description: Per dataset. One dataset can decide the headline number at this scale.
+    columns:
+      - name: dataset_key
+        data_tests: [unique, not_null]
+
+  - name: agg_rule_summary
+    description: Per rule, including rules that found nothing.
+    columns:
+      - name: rule_id
+        data_tests: [unique, not_null]
+
+  - name: agg_class_quality
+    columns:
+      - name: class_group
+        data_tests: [unique, not_null]
+
+  - name: agg_country_quality
+    columns:
+      - name: country_code
+        data_tests: [unique, not_null]
+
+  - name: agg_snapshot_history
+    description: What each snapshot changed and how much was re-checked.
+
+unit_tests:
+  - name: species_quality_counts_and_most_common_rule
+    description: Rates come from verdicts; the most common rule breaks ties by name.
+    model: agg_species_quality
+    given:
+      - input: ref('fct_record_quality')
+        rows:
+          - {gbif_record_key: 1, species_key: 7, verdict: pass}
+          - {gbif_record_key: 2, species_key: 7, verdict: warn}
+          - {gbif_record_key: 3, species_key: 7, verdict: reject}
+          - {gbif_record_key: 4, species_key: 7, verdict: reject}
+      - input: ref('dim_species')
+        rows:
+          - {species_key: 7, species_name: Lynx pardinus, class_group: Mammalia, habitat: land}
+      - input: ref('stg_rule_failures')
+        rows:
+          - {gbif_record_key: 2, species_key: 7, rule_id: zz_rule}
+          - {gbif_record_key: 3, species_key: 7, rule_id: not_detected}
+          - {gbif_record_key: 4, species_key: 7, rule_id: zz_rule}
+          - {gbif_record_key: 4, species_key: 7, rule_id: not_detected}
+    expect:
+      rows:
+        - {species_key: 7, records: 4, passed: 1, warned: 1, rejected: 2,
+           pass_rate: 25.0, usable_rate: 50.0,
+           most_common_rule: not_detected, most_common_rule_records: 2}
+
+  - name: rule_summary_keeps_rules_that_found_nothing
+    model: agg_rule_summary
+    given:
+      - input: ref('rules')
+        rows:
+          - {rule_id: not_detected, severity: reject, category: domain, why: x}
+          - {rule_id: zero_zero_coordinates, severity: reject, category: domain, why: y}
+      - input: ref('stg_rule_failures')
+        rows:
+          - {gbif_record_key: 1, species_key: 7, rule_id: not_detected}
+      - input: ref('fct_record_quality')
+        rows:
+          - {gbif_record_key: 1}
+          - {gbif_record_key: 2}
+    expect:
+      rows:
+        - {rule_id: not_detected, records: 1, species: 1, share_of_records: 50.0}
+        - {rule_id: zero_zero_coordinates, records: 0, species: 0, share_of_records: 0.0}
+

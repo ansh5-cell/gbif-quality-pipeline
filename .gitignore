@@ -230,3 +230,10 @@ data/
 
 # Per-run quality reports (rebuilt by scripts/stage4_split_and_report.py).
 reports/
+
+# dbt (Stage 10)
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+logs/
+dbt/.user.yml

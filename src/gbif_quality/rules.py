@@ -195,6 +195,33 @@ def is_the_species_we_asked_for(df):
             | (df["record_species_key"] == df["expected_species_key"]))
 
 
+# Stage 8 rules. They need columns only the bulk pipeline adds
+# (bulk_parse.py), so with no such column every record passes.
+
+# Found in real data: a kelp-forest survey files 1.78 million records (97%
+# of the dataset) under one date, 2023-11-30, though it ran 2020-2023.
+PILEUP_MIN_RECORDS = 1_000
+PILEUP_MIN_SHARE = 0.5
+
+
+def date_not_a_pileup(df):
+    if "dataset_date_records" not in df:
+        return pd.Series(True, index=df.index)
+    pileup = ((df["dataset_date_records"] >= PILEUP_MIN_RECORDS)
+              & (df["dataset_date_share"] >= PILEUP_MIN_SHARE))
+    return ~pileup.fillna(False).astype(bool)
+
+
+def not_an_introduced_population(df):
+    """IUCN rates a species for the whole world. The European rabbit is
+    Endangered where it's native (Spain, Portugal) and a pest where it was
+    introduced (Australia), so those sightings aren't the endangered population."""
+    if "introduced_here" not in df:
+        return pd.Series(True, index=df.index)
+    said_introduced = df.get("establishment_means", pd.Series(None, index=df.index)) == "introduced"
+    return ~(df["introduced_here"].fillna(False).astype(bool) | said_introduced)
+
+
 FIELD_RECORD_TYPES = {"HUMAN_OBSERVATION", "MACHINE_OBSERVATION", "OBSERVATION", "OCCURRENCE"}
 
 
@@ -213,6 +240,13 @@ DOMAIN_RULES = [
          is_the_species_we_asked_for, "record_species_key"),
     Rule("not_a_field_record", WARN, "a museum specimen, lab sample or citation, not a sighting",
          is_a_field_record, "basis_of_record"),
+    Rule("event_date_pileup", WARN,
+         f"one date covers over {PILEUP_MIN_SHARE:.0%} of its dataset "
+         f"({PILEUP_MIN_RECORDS:,}+ records): likely a publishing date, not the sighting date",
+         date_not_a_pileup, "event_date_raw"),
+    Rule("introduced_population", WARN,
+         "outside the species' native range (introduced): not part of the endangered population",
+         not_an_introduced_population, "country_code"),
 ]
 
 
@@ -335,13 +369,61 @@ def build_schema(rules=None):
     )
 
 
+def check_column_types(df):
+    """The column types parse.py promises, checked with Pandera. A wrong type is
+    a bug in OUR code, not bad data, so this stops with an error."""
+    try:
+        pa.DataFrameSchema(columns=COLUMN_TYPES).validate(df, lazy=True)
+    except pa.errors.SchemaErrors as errors:
+        problems = errors.failure_cases[["column", "check"]].drop_duplicates()
+        raise TypeError(f"parsed table has the wrong column types:\n{problems}") from None
+
+
+def shown_value(value):
+    return None if pd.isna(value) is True else str(value)
+
+
 def run_rules(df, rules=None):
     """Check every record against every rule.
 
     Returns a DataFrame with one row per (record, broken rule):
         row, gbif_record_key, rule_id, severity, value
     A record that breaks no rule doesn't appear at all.
+
+    Pandera checks the column types; each rule's own function then runs on
+    the whole table at once. (Stage 3 ran the rules through Pandera too. On
+    the 4.78-million-record download that used 3.5 GB per 480,000 records,
+    because Pandera's failure report lists a failing record once per COLUMN
+    for table-wide checks: 890,000 failures became ~26 million rows. The
+    results are identical: see run_rules_with_pandera and its test.)
     """
+    rules = RULES if rules is None else rules
+    columns = ["row", "gbif_record_key", "rule_id", "severity", "value"]
+    if len(df) == 0:
+        return pd.DataFrame(columns=columns)
+    check_column_types(df)
+
+    parts = []
+    for rule in rules:
+        # NA means "can't tell" (e.g. a species with no known habitat), which
+        # passes, exactly as it does in Pandera.
+        failing = df.index[~rule.passes(df).fillna(True).to_numpy(dtype=bool)]
+        if len(failing):
+            parts.append(pd.DataFrame({
+                "row": failing.astype(int),
+                "gbif_record_key": df.loc[failing, "gbif_record_key"].to_numpy(),
+                "rule_id": rule.rule_id,
+                "severity": rule.severity,
+                "value": [shown_value(v) for v in df.loc[failing, rule.show]],
+            }))
+    if not parts:
+        return pd.DataFrame(columns=columns)
+    return pd.concat(parts, ignore_index=True).sort_values(["row", "rule_id"], ignore_index=True)
+
+
+def run_rules_with_pandera(df, rules=None):
+    """The Stage 3 version: every rule as a Pandera check. Kept so a test can
+    prove run_rules gives the same answer."""
     rules = RULES if rules is None else rules
     columns = ["row", "gbif_record_key", "rule_id", "severity", "value"]
     if len(df) == 0:
@@ -362,17 +444,9 @@ def run_rules(df, rules=None):
     # Pandera lists a failing row once per column for table-wide checks,
     # so keep one row per (record, rule).
     hits = failures[["check", "index"]].drop_duplicates()
-
-    results = []
-    for rule_id, row in zip(hits["check"], hits["index"]):
-        rule = rules_by_id[rule_id]
-        results.append({
-            "row": int(row),
-            "gbif_record_key": df.at[row, "gbif_record_key"],
-            "rule_id": rule_id,
-            "severity": rule.severity,
-            "value": None if pd.isna(df.at[row, rule.show]) is True
-                     else str(df.at[row, rule.show]),
-        })
+    results = [{"row": int(row), "gbif_record_key": df.at[row, "gbif_record_key"],
+                "rule_id": rule_id, "severity": rules_by_id[rule_id].severity,
+                "value": shown_value(df.at[row, rules_by_id[rule_id].show])}
+               for rule_id, row in zip(hits["check"], hits["index"])]
     return pd.DataFrame(results, columns=columns).sort_values(["row", "rule_id"],
                                                               ignore_index=True)

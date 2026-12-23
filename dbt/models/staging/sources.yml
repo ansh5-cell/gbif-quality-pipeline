@@ -1,0 +1,32 @@
+version: 2
+
+sources:
+  - name: state
+    description: >
+      Stage 9's state database (data/state/state.duckdb): the current verdict of
+      every record, kept up to date one GBIF snapshot at a time. Read-only here.
+    database: state
+    schema: main
+    tables:
+      - name: verdicts
+        description: "One row per current record: its verdict and the rules it broke."
+      - name: clean
+        description: Usable records (pass + warn).
+      - name: quarantine
+        description: Flagged records (warn + reject) with reasons.
+      - name: records
+        description: Fingerprint and history of every current record.
+      - name: removed_records
+        description: Records that left GBIF, with their last verdict.
+      - name: snapshots
+        description: Every snapshot applied, with its new / changed / removed counts.
+      - name: species_context
+        description: Habitat and reviewed native range used for each species.
+
+  - name: gbif
+    description: The compacted GBIF bulk download (Parquet) the state was built from.
+    tables:
+      - name: occurrences
+        description: Every record of the snapshot, as GBIF sent it (SIMPLE_PARQUET).
+        meta:
+          external_location: "data/bulk/{{ var('snapshot') }}/compacted/*.parquet"

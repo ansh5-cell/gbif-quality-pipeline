@@ -1,0 +1,31 @@
+name: gbif_quality
+version: "2.0.0"
+config-version: 2
+profile: gbif_quality
+
+flags:
+  send_anonymous_usage_stats: false   # dbt reports usage by default
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # The compacted GBIF snapshot the state was last brought up to. Set by
+  # scripts/stage10_dbt.py from the state database's snapshot log.
+  snapshot: "0011978-261214114630708"
+
+models:
+  gbif_quality:
+    staging:
+      +materialized: view
+      +schema: staging
+    marts:
+      +materialized: table
+
+seeds:
+  gbif_quality:
+    +schema: reference

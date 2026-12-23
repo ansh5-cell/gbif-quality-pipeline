@@ -143,7 +143,7 @@ One record can break several rules. The rules at 0 are guards: GBIF already clea
 
 ## Known limitations
 
-- **The daily schedule isn't proven yet.** As of 19 December 2026 the workflow has succeeded on GitHub when started by hand, but has not yet started by itself.
+- **The daily run can start late.** It's set for 06:17 UTC. GitHub delays scheduled jobs when it's busy: the first automatic run, on 19 December 2026, succeeded but started about 6 hours late.
 - **`possible_duplicate_sighting` is mostly false alarms.** Wildlife surveys often file each animal separately, which looks like a duplicate. That's why it only warns.
 - **The map is coarse.** The 1:50m borders leave out small islands, so a point on one reads as "at sea". They also have no national waters, so country checks only apply on land.
 - **The pass rate mostly measures location blurring**, so the usable rate and the rule counts say more about quality.
@@ -170,7 +170,7 @@ docs/                     detailed notes for each stage
 .github/workflows/        tests on every push + the scheduled run
 ```
 
-Detailed notes: [1. first look at the data](docs/stage1_findings.md) · [2. raw storage](docs/stage2_raw_storage.md) · [3. validation rules](docs/stage3_validation.md) · [4. quarantine and reports](docs/stage4_quarantine_report.md) · [5. drift and freshness](docs/stage5_drift_freshness.md) · [6. schedule, tests and dashboard](docs/stage6_schedule_ci_dashboard.md)
+Detailed notes: [1. first look at the data](docs/stage1_findings.md) · [2. raw storage](docs/stage2_raw_storage.md) · [3. validation rules](docs/stage3_validation.md) · [4. quarantine and reports](docs/stage4_quarantine_report.md) · [5. drift and freshness](docs/stage5_drift_freshness.md) · [6. schedule, tests and dashboard](docs/stage6_schedule_ci_dashboard.md) · [8. bulk scale: 4.78 million records](docs/stage8_bulk_scale.md) · [9. incremental: re-check only what changed](docs/stage9_incremental.md) · [10. dbt models and tests](docs/stage10_dbt.md) · [11. BigQuery](docs/stage11_bigquery.md)
 
 ## Data and license
 
