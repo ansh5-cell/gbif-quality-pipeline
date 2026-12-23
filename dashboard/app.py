@@ -2,7 +2,8 @@
 
     streamlit run dashboard/app.py
 
-Reads published/warehouse.duckdb (or data/warehouse.duckdb) READ-ONLY.
+Reads published/warehouse.duckdb (or data/warehouse.duckdb) READ-ONLY. Since Stage 13
+that file isn't in git: python scripts/published_db.py download gets it.
 """
 
 import sys
@@ -31,7 +32,9 @@ def connect(path):
 
 db_path = data.find_database()
 if db_path is None:
-    st.error("No database found. Run the pipeline first (python scripts/run_pipeline.py).")
+    st.error("No database found. Get the latest daily one with "
+             "`python scripts/published_db.py download` (needs the GitHub CLI, signed in), "
+             "or run the pipeline yourself: `python scripts/run_pipeline.py`.")
     st.stop()
 con = connect(str(db_path))
 

@@ -1,5 +1,7 @@
-# Runs the whole pipeline once a day, then commits the (slimmed) database
-# and that run's report back to the repository.
+# Runs the whole pipeline once a day. The run's report is committed to the
+# repository; the database is NOT (Stage 13). It lives as an asset of the
+# GitHub Release "data-latest", replaced on every run, so the repository no
+# longer grows by a database copy each day.
 #
 # GitHub only runs scheduled workflows from the DEFAULT branch (main), so
 # this file does nothing until it is merged into main.
@@ -14,7 +16,7 @@ on:
   workflow_dispatch:               # the "Run workflow" button, for manual runs
 
 permissions:
-  contents: write                  # needed to push the commit
+  contents: write                  # push the report commit, and replace the release asset
 
 concurrency:
   group: scheduled-pipeline        # two runs never overlap...
@@ -26,8 +28,15 @@ jobs:
     timeout-minutes: 60
     env:
       GBIF_DB_PATH: published/warehouse.duckdb
+      DATA_RELEASE: data-latest
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0           # full history: needed once, to recover the last committed database
+
+      - name: Get the database from the previous run
+        run: python scripts/published_db.py download
 
       - uses: actions/setup-python@v5
         with:
@@ -57,7 +66,13 @@ jobs:
           retention-days: 30      # 11.6 MB a run; 90 days of daily runs would pass the free 500 MB
           if-no-files-found: warn
 
-      - name: Commit the database and report
+      - name: Replace the database in the data-latest release
+        if: always() && steps.pipeline.outputs.run_id != ''
+        env:
+          RUN_ID: ${{ steps.pipeline.outputs.run_id }}
+        run: python scripts/published_db.py upload --run-id "${RUN_ID}"
+
+      - name: Commit the report
         if: always() && steps.pipeline.outputs.run_id != ''
         env:
           RUN_ID: ${{ steps.pipeline.outputs.run_id }}
@@ -67,7 +82,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f published/warehouse.duckdb "reports/run_${RUN_ID}.md"
+          git add -f "reports/run_${RUN_ID}.md"
           git commit -m "Scheduled run ${RUN_ID}: ${INGEST_STATUS}, pass rate ${PASS_RATE}%, usable ${USABLE_RATE}%"
           git pull --rebase
           git push

@@ -1,5 +1,7 @@
 # Stage 6: scheduling, CI and the dashboard
 
+> **Changed in Stage 13:** the database is no longer committed. It's kept in the `data-latest` GitHub Release and replaced by each run, and only the report is committed. See [Stage 13](stage13_repo_growth.md). The retention policy below still decides what's in the file.
+
 ![Dashboard](images/dashboard.jpg)
 
 ## 1. Tests on every push: `.github/workflows/ci.yml`

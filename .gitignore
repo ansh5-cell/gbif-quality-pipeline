@@ -241,3 +241,7 @@ dbt/.user.yml
 # Stage 12: Airflow (its own environment and local database)
 .venv-airflow/
 .airflow/
+
+# Stage 13: the daily database lives in the "data-latest" GitHub Release,
+# not in git (python scripts/published_db.py download)
+published/warehouse.duckdb
