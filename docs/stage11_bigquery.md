@@ -29,7 +29,7 @@ The loader uses **Application Default Credentials**. You sign in once with `gclo
 | sandbox limit | what it means | how this stage handles it |
 |---|---|---|
 | **no DML** (INSERT, UPDATE, DELETE, MERGE) | BigQuery can't change rows in place, so it can't run Stage 9's incremental updates | incremental work stays in DuckDB (Stages 9–10); BigQuery gets **finished tables**, replaced on each load (`WRITE_TRUNCATE`) |
-| **tables expire after 60 days** | an unused table disappears | every load sets a fresh 60-day expiry, and the dataset's default is 60 days too |
+| **tables expire after 60 days** | an unused table disappears | every load renews the expiry to 59 days, and the dataset's default is 60 days for new tables (see the note below) |
 | **10 GB storage, 1 TB of queries a month** | | 964 MB stored; a typical query reads 8–70 MB |
 
 Loading is a **load job**, not DML, so it's allowed and free.
@@ -77,7 +77,7 @@ Before loading, I rebuilt the state database and the marts from **the real GBIF 
 
 - the export;
 - the comparison logic;
-- the 60-day expiry;
+- the expiry renewal (59 days);
 - the layout: species clustered first, at most 4 clustering columns, no partitioning;
 - the load configs;
 - a fake BigQuery client, which checks that each table is replaced and gets its expiry renewed.
@@ -86,3 +86,10 @@ Before loading, I rebuilt the state database and the marts from **the real GBIF 
 
 - **The load runs by hand.** Stage 12 (Airflow) puts download → compact → apply → dbt → BigQuery on a schedule.
 - **The sandbox's 60-day limit means a pipeline that stops for two months loses its BigQuery tables.** They can always be reloaded from DuckDB in about a minute.
+
+## Fixed later: renewing the expiry
+
+The first reload, on 24 Dec 2026 after the first real weekly snapshot, failed on its second table: `403 … Table expiration time must be less than 60 days while in sandbox mode`. Each load had set the expiry to *now + 60 days*. That had worked for all 10 tables on 22 Dec, and it worked for the first table again that day.
+
+I tried it by hand on the refused table: now + 59.9 days was refused, now + 59 days was accepted. Google doesn't document the exact rule, so renewals now use **59 days**, and a test pins it. The reload then passed every check: 10 tables, 4,779,707 records, every (species, verdict) count equal to DuckDB.
+

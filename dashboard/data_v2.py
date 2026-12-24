@@ -30,6 +30,17 @@ def overall(con):
     return con.execute("SELECT * FROM agg_overall_quality").df().iloc[0]
 
 
+def citation_url(con, key):
+    """The DOI link of the download shown, else GBIF's page for it."""
+    try:
+        rows = con.execute("SELECT doi FROM snapshot_meta WHERE snapshot_key = ?", [key]).fetchall()
+    except duckdb.CatalogException:        # a file published before snapshot_meta existed
+        rows = []
+    if rows and rows[0][0]:
+        return f"https://doi.org/{rows[0][0]}"
+    return f"https://www.gbif.org/occurrence/download/{key}"
+
+
 def species_list(con):
     """Every species, most records first, with a label for the picker."""
     df = con.execute("""

@@ -7,7 +7,8 @@ shape this design:
   can't do Stage 9's incremental work. The incremental part stays in DuckDB
   and finished tables are LOADED, replacing the old ones (WRITE_TRUNCATE).
   Load jobs are free.
-- **Tables expire after 60 days.** Each load sets a fresh 60-day expiry, so
+- **Tables expire after 60 days.** Each load renews the expiry (59 days: the
+  sandbox refused 59.9 when renewing), so
   a pipeline that runs at least every two months keeps them alive.
 - **10 GB storage, 1 TB of queries a month.** The marts are about 100 MB.
 
@@ -32,7 +33,12 @@ MARTS_PATH = Path("data/warehouse/marts.duckdb")
 EXPORT_DIR = Path("data/warehouse/export")
 DATASET = "gbif_quality"
 LOCATION = "US"
-EXPIRY_DAYS = 60            # the sandbox maximum
+SANDBOX_MAX_DAYS = 60       # new tables get this from the dataset default
+# Renewing an existing table's expiry is stricter than "under 60 days": on
+# 24 Dec 2026 the sandbox refused now + 60 days and even now + 59.9 days for
+# one table (403 "must be less than 60 days") but accepted now + 59 days.
+# Google doesn't document the exact rule, so renewals use 59 days.
+EXPIRY_DAYS = 59
 
 # How each table is laid out in BigQuery. Small tables need nothing:
 # partitioning or clustering only pays off on large tables.
@@ -119,7 +125,7 @@ def ensure_dataset(client, dataset=DATASET):
     from google.cloud import bigquery
     ref = bigquery.Dataset(f"{client.project}.{dataset}")
     ref.location = LOCATION
-    ref.default_table_expiration_ms = EXPIRY_DAYS * 24 * 3600 * 1000
+    ref.default_table_expiration_ms = SANDBOX_MAX_DAYS * 24 * 3600 * 1000
     ref.description = ("GBIF data quality pipeline: verdicts for every Critically Endangered "
                        "and Endangered animal record since 2020. Built by dbt (Stage 10).")
     return client.create_dataset(ref, exists_ok=True)

@@ -47,9 +47,11 @@ def test_every_laid_out_table_is_loaded_and_clustered_by_species_first():
     assert "partition" not in bq.LAYOUT["fct_record_quality"]   # measured: it hurt species queries
 
 
-def test_expiry_is_the_sandbox_maximum():
+def test_expiry_is_just_under_the_sandbox_maximum():
+    # Renewing at 60 (and 59.9) days was refused by the real sandbox; 59 passed
     now = dt.datetime(2026, 12, 22, tzinfo=dt.timezone.utc)
-    assert bq.expires_at(now) == dt.datetime(2027, 2, 20, tzinfo=dt.timezone.utc)
+    assert bq.expires_at(now) == dt.datetime(2027, 2, 19, tzinfo=dt.timezone.utc)
+    assert bq.expires_at(now) - now < dt.timedelta(days=60)
 
 
 def test_load_configs_match_the_layout():

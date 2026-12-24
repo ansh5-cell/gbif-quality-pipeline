@@ -11,11 +11,11 @@ It runs at two sizes:
 | | **v2: every endangered animal** | **v1: daily watchlist** |
 |---|---|---|
 | scope | every Critically Endangered or Endangered animal with records since 2020 | 10 hand-picked species since 2020 |
-| records | **4,778,040** from 4,751 species and 2,640 datasets | **48,812** |
-| source | one GBIF bulk download (Parquet), [DOI 10.15468/dl.vqghsm](https://doi.org/10.15468/dl.vqghsm) | GBIF search API (JSON) |
-| usable | **62.53%** (40.31% passed every rule) | **97.54%** (38.16% passed every rule) |
+| records | **4,779,707** from 4,751 species and 2,640 datasets | **48,812** |
+| source | one GBIF bulk download (Parquet), [DOI 10.15468/dl.qcxttj](https://doi.org/10.15468/dl.qcxttj) (24 Dec 2026) | GBIF search API (JSON) |
+| usable | **62.54%** (40.31% passed every rule) | **97.54%** (38.16% passed every rule) |
 | full check | 4.8 min, 2.8 GB of memory, on a laptop | about 7 min on GitHub, including setup |
-| incremental | a week's changes: 60,869 records re-checked in 7.8 s instead of 349 s, identical result | |
+| incremental | **a real week of GBIF changes** (1,680 new, 63,058 changed, 13 removed): 66,868 records re-checked in **7.4 s** instead of about 5 min, **0 differences** from a full re-check | |
 | modelled with | dbt: 15 models, 39 data tests, 2 unit tests | |
 | warehouse | BigQuery: 10 tables, checked against DuckDB after every load | DuckDB file |
 | scheduled by | Airflow DAG, weekly, local | GitHub Actions, daily at 06:17 UTC |
@@ -29,11 +29,13 @@ The dashboard above shows v1's daily runs. [See the whole dashboard](docs/images
 ## What the checks found (v2, 4.78 million records)
 
 - **One survey is 38.5% of all records, and 97% of it has the same date.** A California kelp-forest survey holds 1,839,371 records; 1,784,961 of them say 2023-11-30, though the surveys ran from 2020. That looks like a publishing date stored as the sighting date. New rule: `event_date_pileup`.
-- **The most-recorded "endangered" animal is the European rabbit** (344,278 records). It's Endangered only in its native Spain, Portugal and France. Most records come from Britain, Australia and Chile, where it was introduced. New rule: `introduced_population`, which uses reviewed native ranges; it flags 304,236 records.
+- **The most-recorded "endangered" animal is the European rabbit** (344,506 records). It's Endangered only in its native Spain, Portugal and France. Most records come from Britain, Australia and Chile, where it was introduced. New rule: `introduced_population`, which uses reviewed native ranges; it flags 304,441 records.
 - **The same sturgeon-tracking dataset is published twice,** with 145,111 identical records. The duplicate rule catches the second copy.
 - **Birds are 99.75% usable** (mostly eBird). **Sea snails are 7.14% usable** (mostly the kelp survey's absences).
 
-Full results: [the bulk quality report](reports/bulk_0011978-261214114630708.md).
+Full results: [the bulk quality report](reports/bulk_0015457-261214114630708.md) (the first snapshot's: [14 Dec](reports/bulk_0011978-261214114630708.md)).
+
+**The first real weekly update** (14 → 24 Dec 2026): GBIF's new download had 1,667 more records. Fingerprints found 1,680 new, 63,058 changed and 13 removed. With the records whose verdict could depend on those, 66,868 records (1.4%) were re-checked, in 7.4 s. A full re-check from scratch gave exactly the same verdicts, clean and quarantine tables (`--verify`: 0 differences), and so did a separate full Stage 8 check. Details: [Stage 9](docs/stage9_incremental.md#the-first-real-week).
 
 ## How it works
 
@@ -108,7 +110,7 @@ python scripts/stage11_load_bigquery.py --project <gcp project>  # optional: Big
 
 Or run all of it on a schedule with Airflow: [`docs/stage12_airflow.md`](docs/stage12_airflow.md).
 
-**v2 dashboard,** with no download needed: it reads the committed summary file `published/marts_v2.duckdb` (3.7 MB).
+**v2 dashboard,** with no download needed: it reads the committed summary file `published/marts_v2.duckdb` (3.9 MB).
 
 ```bash
 streamlit run dashboard/app.py
@@ -139,7 +141,7 @@ What the data showed:
 
 ## The 26 rules
 
-| rule | severity | what it catches | v1 latest run | v2 (4.78M) |
+| rule | severity | what it catches | v1 latest run | v2 (24 Dec) |
 |---|---|---|---|---|
 | **Missing values** | | | | |
 | `species_missing` | reject | no species name | 0 | 0 |
@@ -153,26 +155,26 @@ What the data showed:
 | `longitude_out_of_range` | reject | outside -180 to 180 | 0 | 0 |
 | `event_date_unparseable` | reject | not a real date | 0 | 0 |
 | `event_date_in_future` | reject | after today | 0 | 0 |
-| `event_date_imprecise` | warn | only the month or year is known, or a long range | 2,435 | 49,767 |
+| `event_date_imprecise` | warn | only the month or year is known, or a long range | 2,435 | 49,835 |
 | `individual_count_invalid` | warn | animal count isn't a whole number above 0 | 0 | 9,911 |
 | `coordinate_uncertainty_large` | warn | location known only to within more than 10 km | 27,964 | 282,423 |
 | **Duplicates** | | | | |
 | `duplicate_gbif_key` | reject | the same record twice in one run | 0 | 0 |
-| `possible_duplicate_sighting` | warn | same species, place, date and observer as an earlier record | 1,216 | 277,593 |
+| `possible_duplicate_sighting` | warn | same species, place, date and observer as an earlier record | 1,216 | 280,397 |
 | **Meaning** | | | | |
 | `zero_zero_coordinates` | reject | exactly (0, 0), a common placeholder | 0 | 20 |
 | `not_detected` | reject | a survey that did not find the animal | 225 | 1,770,930 |
 | `wrong_species` | reject | filed under a different species than requested | 0 | 0 |
 | `not_a_field_record` | warn | museum specimen, lab sample or citation | 307 | 92,713 |
 | **Map** | | | | |
-| `land_species_at_sea` | warn | land animal at sea, up to 50 km past the allowance | 1 | 2,003 |
+| `land_species_at_sea` | warn | land animal at sea, up to 50 km past the allowance | 1 | 1,966 |
 | `land_species_far_at_sea` | reject | land animal at sea, over 50 km past the allowance | 0 | 285 |
 | `marine_species_far_inland` | warn | sea animal well inland | 21 | 368 |
-| `country_coordinate_mismatch` | warn | not in or near the country the record names | 0 | 9,371 |
+| `country_coordinate_mismatch` | warn | not in or near the country the record names | 0 | 9,379 |
 | `coordinates_swapped_or_negated` | warn | swapping or flipping the coordinates would fix it | 0 | 483 |
 | **Added for v2** | | | | |
 | `event_date_pileup` | warn | one exact date covers over half of a dataset with 1,000+ records | n/a | 1,784,961 |
-| `introduced_population` | warn | outside the species' reviewed native range, or marked introduced | n/a | 304,236 |
+| `introduced_population` | warn | outside the species' reviewed native range, or marked introduced | n/a | 304,441 |
 
 One record can break several rules. The two v2 rules need data v1 doesn't have (a whole download; reviewed native ranges). The rules at 0 are guards: GBIF already cleans a lot, and these would catch it if that changed. The allowance is 10 km, or the record's own stated uncertainty if that's larger.
 
@@ -193,7 +195,7 @@ One record can break several rules. The two v2 rules need data v1 doesn't have (
 - **Bulk download instead of the search API.** The search API stops at 100,000 records per query. The bulk download is one request, already typed (Parquet), and citable with a DOI.
 - **Compact the small files.** GBIF sent 7,852 pieces of about 65 KB, one of them empty. One sorted, zstd-compressed file is 161 MB and reads in one pass.
 - **Batches by species, never splitting one.** The duplicate rules need all of a species' records together. Measuring memory found Pandera's failure report was the cost (9.4 GB). The rules now run directly, with identical results (tested) and 20–40× faster, so the peak is 2.8 GB.
-- **Fingerprint records, ignoring `lastInterpreted`.** GBIF has no change feed, and it bumps that field on about a million unchanged records a week. Fingerprints are MD5 hashes of every other field, in alphabetical order, so column order doesn't matter.
+- **Fingerprint records, ignoring `lastInterpreted`.** GBIF has no change feed, and it bumps that field whenever it reprocesses a record: in the first real week, 263,894 records got a new date, and at least 200,836 of them had no other change. Fingerprints are MD5 hashes of every other field, in alphabetical order, so column order doesn't matter.
 - **Prove incremental equals full.** `--verify` compares the incremental result with checking from scratch: 0 differences. dbt's incremental build is compared with `--full-refresh` the same way.
 - **BigQuery layout chosen by measuring.** Year partitions split every species seven ways. Clustering by species with no partitions made a species query read 8.4 MB instead of 70.5 MB.
 - **Reviewed native ranges, not raw reference data.** GBIF's distribution data flagged the rabbit in Portugal (its native range) and the Mauritius fody in Mauritius (the only place it lives), so `introduced_population` uses ranges a person reviewed.
@@ -221,7 +223,7 @@ One record can break several rules. The two v2 rules need data v1 doesn't have (
 - **The map is coarse.** The 1:50m borders leave out small islands, so a point on one reads as "at sea". They also have no national waters, so country checks only apply on land.
 - **The pass rate mostly measures location blurring**, so the usable rate and the rule counts say more about quality.
 - **v1 covers ten species since 2020.** Giant panda (14 records) and axolotl (8) have too few for their percentages to mean much.
-- **v2's incremental logic is proven on a simulated week.** GBIF returned the same download when asked again, because its index refreshes about weekly. The first real weekly diff is still to come.
+- **v2 has been through one real week so far** (plus a simulated one). The real one changed 1.4% of records; a week with a big dataset republished would re-check far more.
 - **v2 runs on a laptop.** Airflow is local, and BigQuery is the free sandbox, whose tables expire 60 days after the last load.
 - **Native ranges are reviewed for three species.** The report lists the biggest unreviewed candidates.
 

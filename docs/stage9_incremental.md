@@ -17,7 +17,7 @@ python scripts/stage9_apply_snapshot.py --key <download key> --verify   # ...and
 ## Why GBIF makes this hard
 
 - **There's no "changes since last week" feed.** Every bulk download is a full snapshot, so the pipeline has to work out the changes itself, by comparing snapshots.
-- **The `lastInterpreted` date can't be used for that.** GBIF updates it every time it reprocesses a record, even when nothing in the record changed. In a typical week that's about a million records.
+- **The `lastInterpreted` date can't be used for that.** GBIF updates it every time it reprocesses a record, even when nothing in the record changed. The simulated week assumed about a million such records. The first real week had 263,894 records with a new date, and at least 200,836 of them had no other change.
 
 ## How it works: `src/gbif_quality/incremental.py`
 
@@ -75,6 +75,27 @@ Results:
 - It counted **0 of the million reprocessed records as changed**. Including `lastinterpreted` in the fingerprint would have counted all of them.
 - With `--verify`, the state after applying Stage 8's snapshot and then this one is compared with checking this one from scratch. **0 rows differ** in `verdicts`, `clean`, `quarantine` and `records`.
 
+## The first real week
+
+On 24 Dec 2026 GBIF built a **new** download for the same request, key `0015457-261214114630708` ([DOI 10.15468/dl.qcxttj](https://doi.org/10.15468/dl.qcxttj)), because its index had refreshed since the 14 Dec snapshot.
+
+| | records |
+|---|---|
+| in the new snapshot | 4,779,707 (1,667 more) |
+| new | 1,680 |
+| changed | 63,058 |
+| removed | 13 |
+| unchanged | 4,714,969 |
+| **re-checked** (changed + new + records whose verdict could depend on them) | **66,868 (1.4%)** |
+
+- **Applied in 7.4 s.** Checking everything from scratch takes about 5 minutes (284 s in Stage 8).
+- **`--verify`: 0 differences** in `verdicts`, `clean`, `quarantine` and `records` between the incremental state and a full re-check.
+- **A separate full Stage 8 check agrees too:** 1,926,848 passed, 1,062,601 warned, 1,790,258 rejected ([report](../reports/bulk_0015457-261214114630708.md)).
+- **The `lastInterpreted` decision paid off for real.** 263,894 records came back with a new `lastInterpreted` date. At most 63,058 of them changed anything else, so at least **200,836** were only re-stamped by GBIF and were correctly left alone.
+- What actually changed: `possible_duplicate_sighting` +2,804 (new records that repeat earlier ones), `introduced_population` +205, `land_species_at_sea` -37. The kelp survey's piled-up date didn't move.
+
+Then dbt (58 models and tests, all pass), the BigQuery load (all 10 tables and every (species, verdict) count checked), and the dashboard file were rebuilt from it.
+
 ## Three things the real data caught
 
 1. **A whole sighting is too much to re-check.**
@@ -131,5 +152,5 @@ The state database isn't committed to git: it's rebuilt from the snapshots. Stag
 
 ## Not done yet
 
-- **Measured on a simulated week.** The first real GBIF re-download should come after the next index refresh. It needs only `stage8_bulk_download.py` (if GBIF returns the old download again, I'll find out why), then `stage9_apply_snapshot.py --verify`.
+- **One real week so far.** It changed 1.4% of records. A week in which a big publisher re-issues its dataset would re-check much more; it would still be correct, just slower.
 - **No scheduling yet.** Stage 12 (Airflow) runs download → compact → apply each week.
