@@ -2,6 +2,7 @@
 
     request_download -> wait_for_download -> fetch_download -> apply_snapshot
         -> refresh_seeds -> dbt_build -> load_bigquery
+                                     -> publish_dashboard_data
 
 Every step runs one of the pipeline's own scripts with the PIPELINE'S
 Python (.venv), not Airflow's. Airflow (in .venv-airflow) only schedules,
@@ -113,5 +114,13 @@ with DAG(
         execution_timeout=timedelta(minutes=30),
     )
 
+    publish_dashboard_data = BashOperator(
+        task_id="publish_dashboard_data",
+        doc_md="Stage 14: rewrite published/marts_v2.duckdb (summaries only, a few MB) for "
+               "the hosted dashboard. Committing it is left to a person.",
+        bash_command=script("stage14_publish_marts.py"),
+        execution_timeout=timedelta(minutes=10),
+    )
+
     (request_download >> wait_for_download >> fetch_download >> apply_snapshot
-     >> refresh_seeds >> dbt_build >> load_bigquery)
+     >> refresh_seeds >> dbt_build >> [load_bigquery, publish_dashboard_data])

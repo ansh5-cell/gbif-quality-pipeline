@@ -106,6 +106,14 @@ python scripts/stage11_load_bigquery.py --project <gcp project>  # optional: Big
 
 Or run all of it on a schedule with Airflow: [`docs/stage12_airflow.md`](docs/stage12_airflow.md).
 
+**v2 dashboard,** with no download needed: it reads the committed summary file `published/marts_v2.duckdb` (3.7 MB).
+
+```bash
+streamlit run dashboard/app.py
+```
+
+It shows all 4.78M records: the findings, a search over 4,751 species, verdicts by animal group and by year, every rule, and the datasets. The v1 page appears too if you have the daily database (`python scripts/published_db.py download`).
+
 ## v1 results from real runs
 
 | run | records | passed | warned | rejected | pass rate | usable rate |
@@ -201,7 +209,7 @@ One record can break several rules. The two v2 rules need data v1 doesn't have (
 | BigQuery (sandbox) | the cloud warehouse: anyone with access can query 4.78M rows |
 | Airflow | the weekly v2 schedule, with a sensor, retries and a quality gate |
 | GitHub Actions | the tests on every push, and the daily v1 run |
-| Streamlit + Altair | a dashboard written in Python |
+| Streamlit + Altair | the dashboard: v2 (4.78M records, hostable) and v1 (daily) pages |
 | pytest | about 210 tests that never touch the network, plus 6 Airflow DAG tests |
 
 ## Known limitations
@@ -218,7 +226,6 @@ One record can break several rules. The two v2 rules need data v1 doesn't have (
 ## Future work
 
 - Run v2 on a hosted scheduler, with alerts when a run fails
-- Host the dashboard publicly, with the v2 results
 - Use a more detailed map with small islands and national waters
 
 ## Where things are
@@ -229,7 +236,8 @@ src/gbif_quality/         the pipeline: download, parse, rules, map, quarantine,
 scripts/                  commands to run (run_pipeline.py for v1; stage8_… to stage11_… for v2)
 dbt/                      dbt project: staging models, marts, tests, seeds
 orchestration/            Airflow DAG, its tests, and run_local.sh
-dashboard/                the Streamlit app
+dashboard/                the Streamlit app (v2 page + v1 page)
+published/                marts_v2.duckdb: the v2 summaries the dashboard reads
 schemas/                  the fields we expect from GBIF
 tests/                    about 210 tests, no network
 reports/                  one Markdown report per scheduled run, plus the v2 bulk report
@@ -237,7 +245,7 @@ docs/                     detailed notes for each stage
 .github/workflows/        tests on every push + the daily v1 run
 ```
 
-Detailed notes: [1. first look at the data](docs/stage1_findings.md) · [2. raw storage](docs/stage2_raw_storage.md) · [3. validation rules](docs/stage3_validation.md) · [4. quarantine and reports](docs/stage4_quarantine_report.md) · [5. drift and freshness](docs/stage5_drift_freshness.md) · [6. schedule, tests and dashboard](docs/stage6_schedule_ci_dashboard.md) · [8. bulk scale: 4.78 million records](docs/stage8_bulk_scale.md) · [9. incremental: re-check only what changed](docs/stage9_incremental.md) · [10. dbt models and tests](docs/stage10_dbt.md) · [11. BigQuery](docs/stage11_bigquery.md) · [12. Airflow](docs/stage12_airflow.md) · [13. repository growth](docs/stage13_repo_growth.md)
+Detailed notes: [1. first look at the data](docs/stage1_findings.md) · [2. raw storage](docs/stage2_raw_storage.md) · [3. validation rules](docs/stage3_validation.md) · [4. quarantine and reports](docs/stage4_quarantine_report.md) · [5. drift and freshness](docs/stage5_drift_freshness.md) · [6. schedule, tests and dashboard](docs/stage6_schedule_ci_dashboard.md) · [8. bulk scale: 4.78 million records](docs/stage8_bulk_scale.md) · [9. incremental: re-check only what changed](docs/stage9_incremental.md) · [10. dbt models and tests](docs/stage10_dbt.md) · [11. BigQuery](docs/stage11_bigquery.md) · [12. Airflow](docs/stage12_airflow.md) · [13. repository growth](docs/stage13_repo_growth.md) · [14. dashboard for all 4.78M records](docs/stage14_dashboard_v2.md)
 
 ## Data and license
 

@@ -24,9 +24,11 @@ def dag():
 
 
 def test_steps_run_in_order(dag):
-    assert dag.topological_sort and [t.task_id for t in dag.topological_sort()] == ORDER
     for before, after in zip(ORDER, ORDER[1:]):
         assert dag.get_task(after).upstream_task_ids == {before}
+    # Both publishing steps wait for dbt's tests; neither waits for the other.
+    assert dag.get_task("publish_dashboard_data").upstream_task_ids == {"dbt_build"}
+    assert {t.task_id for t in dag.tasks} == set(ORDER) | {"publish_dashboard_data"}
 
 
 def test_schedule_and_safety(dag):
@@ -48,6 +50,7 @@ def test_sensor_waits_politely_and_fails_on_a_gbif_failure(dag):
 def test_failed_data_tests_are_not_retried(dag):
     assert dag.get_task("dbt_build").retries == 0
     assert dag.get_task("load_bigquery").upstream_task_ids == {"dbt_build"}
+    assert dag.get_task("publish_dashboard_data").upstream_task_ids == {"dbt_build"}
 
 
 def test_no_secrets_in_the_dag():
