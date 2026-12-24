@@ -5,6 +5,7 @@ Reads published/marts_v2.duckdb READ-ONLY (built by scripts/stage14_publish_mart
 from the dbt marts). Same numbers as the BigQuery tables.
 """
 
+import importlib
 import sys
 from pathlib import Path
 
@@ -12,7 +13,13 @@ import altair as alt
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import data_v2 as data  # noqa: E402
+import data_v2  # noqa: E402
+
+# Streamlit re-runs a page after a deploy but keeps modules already imported,
+# so the hosted app ran new page code with the old helpers (24 Dec 2026:
+# AttributeError on citation_url). Reloading the helpers on every run keeps
+# page and helpers from the same commit; they are small, so it's cheap.
+data = importlib.reload(data_v2)
 
 # Status colours, the same as the v1 page; always shown with a legend or a word.
 VERDICT_COLOURS = {"pass": "#0aac23", "warn": "#fbb315", "reject": "#dc3c3d"}

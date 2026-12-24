@@ -5,6 +5,7 @@ that file isn't in git: python scripts/published_db.py download gets the daily o
 Only shown when one of those files exists (see app.py).
 """
 
+import importlib
 import sys
 from pathlib import Path
 
@@ -14,6 +15,12 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data  # noqa: E402
+
+# Streamlit re-runs a page after a deploy but keeps modules already imported,
+# so the hosted app ran new page code with the old helpers (24 Dec 2026:
+# AttributeError on citation_url). Reloading the helpers on every run keeps
+# page and helpers from the same commit; they are small, so it's cheap.
+data = importlib.reload(data)
 
 # Colours (checked for colour-blind safety; see docs/stage6_schedule_ci_dashboard.md).
 SERIES = {"Pass rate": "#257de0", "Usable rate": "#f47230"}        # identity: two lines
