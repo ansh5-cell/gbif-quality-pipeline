@@ -19,7 +19,6 @@ VERDICT_COLOURS = {"pass": "#0aac23", "warn": "#fbb315", "reject": "#dc3c3d"}
 SEVERITY_COLOURS = {"warn": "#fbb315", "reject": "#dc3c3d"}
 VERDICT_NAMES = {"pass": "pass", "warn": "warn (kept, with a caution)",
                  "reject": "reject (quarantined)"}
-DOI = "https://doi.org/10.15468/dl.vqghsm"
 
 
 def compact(n):
@@ -61,6 +60,7 @@ if db_path is None:
     st.stop()
 con = connect(str(db_path))
 total = data.overall(con)
+DOI = data.citation_url(con, total["snapshot_key"])
 
 # ------------------------------------------------------------------ header --
 st.title("Can you trust endangered-animal sightings?")

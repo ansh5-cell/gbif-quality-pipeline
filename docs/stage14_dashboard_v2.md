@@ -10,7 +10,7 @@ The app has two pages:
 
 | page | data | where it shows |
 |---|---|---|
-| **All endangered animals** (default) | `published/marts_v2.duckdb` (committed): 4,778,040 records, 4,751 species, 2,640 datasets | everywhere, including the hosted app |
+| **All endangered animals** (default) | `published/marts_v2.duckdb` (committed): 4,779,707 records, 4,751 species, 2,640 datasets | everywhere, including the hosted app |
 | **Daily watchlist (10 species)** | `published/warehouse.duckdb`, the v1 page unchanged | **only where that file exists** |
 
 **Why the v1 page isn't online.** Since Stage 13, the daily database lives in a release of the repository, not in git. The repository is private, so the hosted app could only download it with a GitHub token stored on the hosting service. We decided against storing one. So `app.py` lists the v1 page only when the file is there: on your own computer after `python scripts/published_db.py download`, or after running the v1 pipeline. Online there is one page, and the sidebar is hidden.
@@ -33,13 +33,13 @@ The colours are the v1 page's status colours (pass green, warn yellow, reject re
 
 A hosted app reading BigQuery needs Google credentials stored on the hosting service, usually a service-account key file. This project has avoided key files so far (Stage 11 uses a browser sign-in), and a public app would also spend the BigQuery quota on every visit.
 
-So `scripts/stage14_publish_marts.py` writes **`published/marts_v2.duckdb`, 3.7 MB**. It holds:
+So `scripts/stage14_publish_marts.py` writes **`published/marts_v2.duckdb`, 3.9 MB**. It holds:
 - every summary and dimension table from the marts;
 - two small breakdowns of the fact table: year × group × verdict (748 rows) and species × rule (9,532 rows).
 
 The **4.78-million-row fact table is left out.** It stays in DuckDB and BigQuery.
 
-The file is committed, so the hosted app has no server, no credentials, and nothing secret online. Stage 13 took v1's *daily* 7 MB file out of git for growing history. This file is smaller (3.7 MB) and changes at most weekly, when someone commits a new v2 build, which is a deliberate, much slower growth. If that ever matters, it can move to a release the same way.
+The file is committed, so the hosted app has no server, no credentials, and nothing secret online. Stage 13 took v1's *daily* 7 MB file out of git for growing history. This file is smaller (3.9 MB) and changes at most weekly, when someone commits a new v2 build, which is a deliberate, much slower growth. If that ever matters, it can move to a release the same way.
 
 **The file is checked before it replaces the old one.**
 - It's written to a temporary file first.

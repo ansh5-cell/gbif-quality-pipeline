@@ -96,7 +96,12 @@ def published(tmp_path):
     marts = tmp_path / "marts.duckdb"
     make_marts(marts)
     out = tmp_path / "published" / "marts_v2.duckdb"
-    summary = publish_marts.publish(marts, out)
+    bulk = tmp_path / "bulk"
+    bulk.mkdir()
+    key = duckdb.connect(str(marts), read_only=True).execute(
+        "SELECT snapshot_key FROM agg_overall_quality").fetchall()[0][0]
+    (bulk / f"{key}.json").write_text('{"key": "%s", "doi": "10.15468/dl.test"}' % key)
+    summary = publish_marts.publish(marts, out, bulk_dir=bulk)
     con = duckdb.connect(str(out), read_only=True)
     yield con, summary
     con.close()
@@ -106,8 +111,23 @@ def test_publish_copies_summaries_and_leaves_out_the_fact_table(published):
     con, summary = published
     tables = {t for (t,) in con.execute("SHOW TABLES").fetchall()}
     assert "fct_record_quality" not in tables                     # 4.78M rows stay out
-    assert set(publish_marts.COPIED) | set(publish_marts.BREAKDOWNS) == tables
+    assert set(publish_marts.COPIED) | set(publish_marts.BREAKDOWNS) | {"snapshot_meta"} == tables
     assert summary["records"] == 6
+
+
+def test_the_page_cites_the_download_it_shows(published, tmp_path):
+    """Each snapshot has its own DOI: the page must cite the one its numbers came from."""
+    con, _ = published
+    key = data_v2.overall(con)["snapshot_key"]
+    assert data_v2.citation_url(con, key) == "https://doi.org/10.15468/dl.test"
+    # A snapshot with no metadata falls back to GBIF's page for that download
+    marts = tmp_path / "marts2.duckdb"
+    make_marts(marts)
+    out = tmp_path / "nometa.duckdb"
+    publish_marts.publish(marts, out, bulk_dir=tmp_path / "empty")
+    con2 = duckdb.connect(str(out), read_only=True)
+    assert data_v2.citation_url(con2, key) == f"https://www.gbif.org/occurrence/download/{key}"
+    con2.close()
 
 
 def test_breakdowns_add_up(published):
@@ -186,4 +206,6 @@ def test_the_committed_file_is_complete():
     tables = {t for (t,) in con.execute("SHOW TABLES").fetchall()}
     assert set(publish_marts.COPIED) | set(publish_marts.BREAKDOWNS) <= tables
     assert data_v2.overall(con)["records"] > 0
+    key = data_v2.overall(con)["snapshot_key"]
+    assert data_v2.citation_url(con, key).startswith("https://doi.org/10.15468/")
     con.close()
