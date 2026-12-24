@@ -1,6 +1,8 @@
 # GBIF endangered species data quality pipeline
 
-[![Tests](https://github.com/ansh5-cell/gbif-quality-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ansh5-cell/gbif-quality-pipeline/actions/workflows/ci.yml)
+[![Tests](https://github.com/ansh5-cell/gbif-quality-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ansh5-cell/gbif-quality-pipeline/actions/workflows/ci.yml) [![Open the dashboard](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://gbif-quality-pipeline-drfzdm5ebwuduucptvwqen.streamlit.app/)
+
+**[Live dashboard: all 4.78 million records →](https://gbif-quality-pipeline-drfzdm5ebwuduucptvwqen.streamlit.app/)** (free hosting: if it's been asleep, click "wake up" and give it about 30 seconds)
 
 This pipeline answers one question about public wildlife data from [GBIF](https://www.gbif.org) (the Global Biodiversity Information Facility): **how much of it can you trust?** It checks every record of an endangered animal against 26 quality rules. Usable records are kept, and the rest are quarantined with the reason.
 
