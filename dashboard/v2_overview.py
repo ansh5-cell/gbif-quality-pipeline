@@ -34,9 +34,31 @@ def compact(n):
     return f"{n / 1e6:.2f}M" if n >= 1e6 else f"{n / 1e3:.0f}k" if n >= 1e4 else f"{n:,}"
 
 
+# A deploy replaces the database file while the app keeps running. A
+# connection cached by path kept reading the OLD file (the hosted app showed
+# the previous snapshot after the 24 Dec 2026 update), and DuckDB reuses an
+# open database for the same path, so the old connection must be CLOSED
+# before the new file is opened.
 @st.cache_resource
+def _connections():
+    return {}          # path -> (file version, connection), shared by all sessions
+
+
+def file_version(path):
+    stat = Path(path).stat()
+    return stat.st_mtime_ns, stat.st_size
+
+
 def connect(path):
-    return data.open_read_only(path)
+    held = _connections()
+    version = file_version(path)
+    if path in held and held[path][0] == version:
+        return held[path][1]
+    if path in held:
+        held.pop(path)[1].close()
+    con = data.open_read_only(path)
+    held[path] = (version, con)
+    return con
 
 
 def verdict_colour(title="verdict"):

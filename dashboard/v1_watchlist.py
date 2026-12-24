@@ -28,9 +28,31 @@ VERDICT_COLOURS = {"pass": "#0aac23", "warn": "#fbb315", "reject": "#dc3c3d"}  #
 SEVERITY_COLOURS = {"warn": "#fbb315", "reject": "#dc3c3d"}
 MAP_RGB = {"pass": [10, 172, 35], "warn": [251, 179, 21]}
 
+# A deploy replaces the database file while the app keeps running. A
+# connection cached by path kept reading the OLD file (the hosted app showed
+# the previous snapshot after the 24 Dec 2026 update), and DuckDB reuses an
+# open database for the same path, so the old connection must be CLOSED
+# before the new file is opened.
 @st.cache_resource
+def _connections():
+    return {}          # path -> (file version, connection), shared by all sessions
+
+
+def file_version(path):
+    stat = Path(path).stat()
+    return stat.st_mtime_ns, stat.st_size
+
+
 def connect(path):
-    return data.open_read_only(path)
+    held = _connections()
+    version = file_version(path)
+    if path in held and held[path][0] == version:
+        return held[path][1]
+    if path in held:
+        held.pop(path)[1].close()
+    con = data.open_read_only(path)
+    held[path] = (version, con)
+    return con
 
 
 db_path = data.find_database()
